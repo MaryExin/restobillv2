@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Hotel front desk (no PMS): in-house guests / folios, Charge to Room,
--- City Ledger (charge to company), Complimentary, collections.
+-- City Ledger (charge to company), Complimentary, collections, room types
+-- and rates, housekeeping room status (VC / VD / OC / OD / OOO) with a log.
 --
 -- The API creates these on first use (backend/api/pos_hotel_ledger.php,
 -- posHotelEnsureSchema), so running this file is optional. Safe to re-run.
@@ -118,6 +119,55 @@ CREATE TABLE IF NOT EXISTS tbl_pos_ar_collections (
     KEY idx_pos_ar_collections_stay (stay_id),
     KEY idx_pos_ar_collections_account (account_id),
     KEY idx_pos_ar_collections_date (collected_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS tbl_pos_hotel_room_types (
+    ID INT NOT NULL AUTO_INCREMENT,
+    Category_Code VARCHAR(100) NOT NULL,
+    Unit_Code VARCHAR(100) NOT NULL,
+    type_code VARCHAR(20) NOT NULL,
+    type_name VARCHAR(100) NOT NULL,
+    default_rate DECIMAL(12,2) NOT NULL DEFAULT 0,
+    max_guests INT NOT NULL DEFAULT 2,
+    description VARCHAR(300) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Active',
+    created_by VARCHAR(150) NOT NULL DEFAULT '',
+    date_recorded DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (ID),
+    UNIQUE KEY uq_pos_hotel_room_types_code (Category_Code, Unit_Code, type_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS tbl_pos_hotel_rooms (
+    ID INT NOT NULL AUTO_INCREMENT,
+    Category_Code VARCHAR(100) NOT NULL,
+    Unit_Code VARCHAR(100) NOT NULL,
+    room_name VARCHAR(100) NOT NULL,
+    room_type_id INT NULL,
+    hk_status VARCHAR(20) NOT NULL DEFAULT 'Clean',
+    hk_remarks VARCHAR(300) NULL,
+    status_updated_by VARCHAR(150) NULL,
+    status_updated_at DATETIME NULL,
+    date_recorded DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (ID),
+    UNIQUE KEY uq_pos_hotel_rooms_name (Category_Code, Unit_Code, room_name),
+    KEY idx_pos_hotel_rooms_type (room_type_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS tbl_pos_hotel_room_status_log (
+    ID INT NOT NULL AUTO_INCREMENT,
+    Category_Code VARCHAR(100) NOT NULL,
+    Unit_Code VARCHAR(100) NOT NULL,
+    room_name VARCHAR(100) NOT NULL,
+    from_status VARCHAR(20) NULL,
+    to_status VARCHAR(20) NOT NULL,
+    occupied TINYINT(1) NOT NULL DEFAULT 0,
+    remarks VARCHAR(300) NULL,
+    changed_by VARCHAR(150) NOT NULL DEFAULT '',
+    changed_at DATETIME NOT NULL,
+    PRIMARY KEY (ID),
+    KEY idx_pos_hotel_room_log_date (Category_Code, Unit_Code, changed_at),
+    KEY idx_pos_hotel_room_log_room (room_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS tbl_pos_complimentary (

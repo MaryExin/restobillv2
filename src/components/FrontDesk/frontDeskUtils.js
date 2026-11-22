@@ -448,3 +448,32 @@ export const runPrint = (promise) =>
   Promise.resolve(promise).catch((err) => {
     window.alert(err?.message || "Printing failed.");
   });
+
+// ---------------------------------------------------------------------------
+// Housekeeping: room status codes (front office) from the housekeeping status
+// and occupancy. Rooms never set up count as Clean.
+// ---------------------------------------------------------------------------
+
+export const ROOM_STATUSES = ["Clean", "Inspected", "Dirty", "Out of Order"];
+
+export const ROOM_STATUS_CODES = {
+  VC: { label: "Vacant Clean", color: "#047857", background: "rgba(16,185,129,0.12)", border: "rgba(16,185,129,0.45)" },
+  VI: { label: "Vacant Inspected", color: "#0e7490", background: "rgba(6,182,212,0.12)", border: "rgba(6,182,212,0.45)" },
+  VD: { label: "Vacant Dirty", color: "#b45309", background: "rgba(245,158,11,0.14)", border: "rgba(245,158,11,0.5)" },
+  OC: { label: "Occupied Clean", color: "#1d4ed8", background: "rgba(59,130,246,0.12)", border: "rgba(59,130,246,0.45)" },
+  OD: { label: "Occupied Dirty", color: "#7c3aed", background: "rgba(139,92,246,0.12)", border: "rgba(139,92,246,0.45)" },
+  OOO: { label: "Out of Order", color: "#be123c", background: "rgba(244,63,94,0.12)", border: "rgba(244,63,94,0.45)" },
+};
+
+/** "VC" | "VI" | "VD" | "OC" | "OD" | "OOO" */
+export const roomStatusCode = (hkStatus, occupied) => {
+  const status = hkStatus || "Clean";
+  if (status === "Out of Order") return "OOO";
+  if (occupied) return status === "Dirty" ? "OD" : "OC";
+  if (status === "Dirty") return "VD";
+  if (status === "Inspected") return "VI";
+  return "VC";
+};
+
+/** A guest can be put in the room (same rule as the server). */
+export const roomIsReady = (hkStatus) => !hkStatus || hkStatus === "Clean" || hkStatus === "Inspected";

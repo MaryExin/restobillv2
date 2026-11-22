@@ -6,39 +6,58 @@ import "../../fonts/font-style.css";
 import useApiHost from "../../hooks/useApiHost";
 import useBusinessInfo from "../../hooks/useBusinessInfo";
 import { useExecuteToast } from "../../context/ToastContext";
-import { formatDate, frontDeskGet, nightsStayed, peso, todayKey } from "./frontDeskUtils";
+import {
+  ROOM_STATUS_CODES,
+  formatDate,
+  frontDeskGet,
+  nightsStayed,
+  peso,
+  roomIsReady,
+  roomStatusCode,
+  todayKey,
+} from "./frontDeskUtils";
 import { Button, Card, ErrorBox, Muted, fieldClass, fieldStyle } from "./FrontDeskUi";
 import CheckInModal from "./CheckInModal";
 import FolioModal from "./FolioModal";
 import CityLedgerTab from "./CityLedgerTab";
 import LogsTab from "./LogsTab";
 import NightAuditModal from "./NightAuditModal";
+import HousekeepingTab, { StatusCodeBadge } from "./HousekeepingTab";
+import RoomSetupTab from "./RoomSetupTab";
+import RoomStatusModal from "./RoomStatusModal";
 
 const TABS = [
   ["inhouse", "In-House"],
+  ["housekeeping", "Housekeeping"],
+  ["roomsetup", "Room Setup"],
   ["cityledger", "City Ledger"],
   ["collections", "Collections"],
   ["complimentary", "Complimentary"],
   ["stays", "History"],
 ];
 
-const RoomTile = ({ room, stay, onClick }) => {
+const RoomTile = ({ room, stay, info, onClick }) => {
   const occupied = Boolean(stay);
   const balance = Number(stay?.balance || 0);
+  const code = roomStatusCode(info?.hk_status, occupied);
+  const tone = ROOM_STATUS_CODES[code];
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[92px] flex-col items-start justify-between rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md"
-      style={{
-        borderColor: occupied ? "rgba(16,185,129,0.45)" : "var(--app-border)",
-        backgroundColor: occupied ? "rgba(16,185,129,0.08)" : "var(--app-surface)",
-      }}
+      title={`${tone.label}${info?.hk_remarks ? ` · ${info.hk_remarks}` : ""}`}
+      className="flex min-h-[100px] flex-col items-start justify-between rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md"
+      style={{ borderColor: tone.border, backgroundColor: tone.background }}
     >
       <span className="flex w-full items-center justify-between gap-2">
         <span className="font-[Poppins-Bold] text-[14px]">{room}</span>
-        <FaBed style={{ color: occupied ? "#047857" : "var(--app-muted-text)" }} />
+        <StatusCodeBadge code={code} small />
       </span>
+      {info?.type_code ? (
+        <span className="flex items-center gap-1 font-[Poppins-Medium] text-[11px]" style={{ color: "var(--app-muted-text)" }}>
+          <FaBed size={10} /> {info.type_name}
+        </span>
+      ) : null}
       {occupied ? (
         <span className="w-full">
           <span className="block truncate font-[Poppins-Medium] text-[12px]">{stay.guest_name}</span>
@@ -47,7 +66,9 @@ const RoomTile = ({ room, stay, onClick }) => {
           </span>
         </span>
       ) : (
-        <span className="font-[Poppins-Regular] text-[12px]" style={{ color: "var(--app-muted-text)" }}>Vacant · tap to check in</span>
+        <span className="font-[Poppins-Regular] text-[12px]" style={{ color: "var(--app-muted-text)" }}>
+          {code === "OOO" ? "Out of order" : roomIsReady(info?.hk_status) ? "Vacant · tap to check in" : "Needs cleaning"}
+        </span>
       )}
     </button>
   );
@@ -68,6 +89,7 @@ const FrontDeskBoard = ({ apiHost }) => {
   const [folioId, setFolioId] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [nightAudit, setNightAudit] = useState(false);
+  const [roomStatus, setRoomStatus] = useState(null); // { room, status, note }
   // Same terminal number the ordering screen saves on its bills (X / Z reading).
   const terminalNumber = localStorage.getItem("posTerminalNumber") || "";
 
@@ -103,6 +125,37 @@ const FrontDeskBoard = ({ apiHost }) => {
   }, [inHouse]);
 
   const rooms = setup?.rooms || [];
+  const roomInfo = setup?.room_info || {};
+  const statusCounts = useMemo(() => {
+    const counts = {};
+    (setup?.rooms || []).forEach((group) =>
+      group.rooms.forEach((room) => {
+        const code = roomStatusCode(roomInfo[room]?.hk_status, Boolean(stayByRoom[room]));
+        counts[code] = (counts[code] || 0) + 1;
+      }),
+    );
+    return counts;
+  }, [setup, roomInfo, stayByRoom]);
+  // Vacant room: check in when ready, otherwise housekeeping first.
+  const openRoom = (room) => {
+    if (stayByRoom[room]) {
+      setFolioId(stayByRoom[room].id);
+      return;
+    }
+    const info = roomInfo[room];
+    if (roomIsReady(info?.hk_status)) {
+      setCheckIn({ room });
+      return;
+    }
+    setRoomStatus({
+      room,
+      status: info.hk_status,
+      note:
+        info.hk_status === "Out of Order"
+          ? `${room} is Out of Order${info.hk_remarks ? ` (${info.hk_remarks})` : ""}. Mark it Clean when it can be sold again.`
+          : `${room} is ${info.hk_status}. Mark it Clean (or Inspected) before checking a guest in.`,
+    });
+  };
   const totalRooms = rooms.reduce((sum, group) => sum + group.rooms.length, 0);
   const totalBalance = inHouse.reduce((sum, stay) => sum + Number(stay.balance || 0), 0);
   const query = search.trim().toLowerCase();
@@ -169,6 +222,23 @@ const FrontDeskBoard = ({ apiHost }) => {
               style={fieldStyle(false)}
             />
           </div>
+          {setup && !(setup.room_types || []).length ? (
+            <Card>
+              <Muted>
+                Tip: set up room types and rates in the Room Setup tab. Then only the hotel rooms show here and the
+                rate fills in at check-in.
+              </Muted>
+            </Card>
+          ) : null}
+          {setup ? (
+            <div className="flex flex-wrap gap-2">
+              {Object.keys(ROOM_STATUS_CODES).map((code) => (
+                <span key={code} className="inline-flex items-center gap-1.5 font-[Poppins-Medium] text-[12px]">
+                  <StatusCodeBadge code={code} small /> {ROOM_STATUS_CODES[code].label} · {statusCounts[code] || 0}
+                </span>
+              ))}
+            </div>
+          ) : null}
           {!setup && loading ? (
             <Muted>Loading rooms…</Muted>
           ) : rooms.length === 0 ? (
@@ -189,7 +259,8 @@ const FrontDeskBoard = ({ apiHost }) => {
                         key={room}
                         room={room}
                         stay={stayByRoom[room]}
-                        onClick={() => (stayByRoom[room] ? setFolioId(stayByRoom[room].id) : setCheckIn({ room }))}
+                        info={roomInfo[room]}
+                        onClick={() => openRoom(room)}
                       />
                     ))}
                   </div>
@@ -214,6 +285,10 @@ const FrontDeskBoard = ({ apiHost }) => {
             </Card>
           ) : null}
         </div>
+      ) : tab === "housekeeping" ? (
+        <HousekeepingTab apiHost={apiHost} setup={setup} reloadKey={reloadKey} onNotice={notice} />
+      ) : tab === "roomsetup" ? (
+        <RoomSetupTab apiHost={apiHost} setup={setup} onNotice={notice} />
       ) : tab === "cityledger" ? (
         <CityLedgerTab
           apiHost={apiHost}
@@ -231,12 +306,27 @@ const FrontDeskBoard = ({ apiHost }) => {
         <CheckInModal
           apiHost={apiHost}
           rooms={rooms}
+          roomInfo={roomInfo}
           inHouse={inHouse}
           stay={checkIn.stay}
           presetRoom={checkIn.room}
           onClose={() => setCheckIn(null)}
           onSaved={(message) => {
             setCheckIn(null);
+            notice(message);
+          }}
+        />
+      ) : null}
+
+      {roomStatus ? (
+        <RoomStatusModal
+          apiHost={apiHost}
+          rooms={[roomStatus.room]}
+          currentStatus={roomStatus.status}
+          note={roomStatus.note}
+          onClose={() => setRoomStatus(null)}
+          onSaved={(message) => {
+            setRoomStatus(null);
             notice(message);
           }}
         />

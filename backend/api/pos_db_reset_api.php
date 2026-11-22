@@ -84,7 +84,13 @@ try {
             'tbl_pos_ar_charges',
             'tbl_pos_ar_collections',
             'tbl_pos_complimentary',
+            'tbl_pos_hotel_room_status_log',
         ]);
+        // Room types and room assignments are setup data and stay; every room
+        // starts the next batch clean.
+        if ($pdo->query("SHOW TABLES LIKE " . $pdo->quote('tbl_pos_hotel_rooms'))->fetchColumn() !== false) {
+            $pdo->exec("UPDATE tbl_pos_hotel_rooms SET hk_status = 'Clean', hk_remarks = NULL, status_updated_by = NULL, status_updated_at = NULL");
+        }
         if ($pdo->query("SHOW TABLES LIKE " . $pdo->quote('tbl_pos_hotel_counters'))->fetchColumn() !== false) {
             $pdo->exec("DELETE FROM tbl_pos_hotel_counters WHERE counter_key <> 'city_ledger'");
         }

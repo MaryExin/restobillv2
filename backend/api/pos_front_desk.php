@@ -16,6 +16,8 @@ declare(strict_types=1);
  * GET  ?view=approvers                    admins who can approve a complimentary
  * GET  ?view=room_nights&date=            night audit: unposted room nights of in-house guests
  *                                         through the business date (&id= one stay, &for=checkout)
+ * GET  ?view=housekeeping                 rooms with housekeeping status, type, occupancy
+ * GET  ?view=room_log&from=&to=          room status changes
  * GET  ?view=aging                        city ledger balances by age (FIFO: payments clear the
  *                                         oldest charges first)
  *
@@ -32,6 +34,9 @@ declare(strict_types=1);
  *       address, tin, credit_limit, status}
  * POST {action: "collect_account", account_id, payments: [...], terminal_number, remarks}
  * POST {action: "void_collection", collection_no, reason, approver_id, approver_password}
+ * POST {action: "save_room_type", id?, type_code, type_name, default_rate, max_guests, description, status}
+ * POST {action: "assign_rooms", room_names: [], room_type_id}       0 / null removes the type
+ * POST {action: "set_room_status", room_names: [], status, remarks}  Clean / Inspected / Dirty / Out of Order
  *
  * Access: Front Desk permission (routes.frontDesk). The in-house list and the
  * approvers are also readable with New Transaction / Payment access (payment
@@ -122,6 +127,104 @@ function fdRoomsByFloor(PDO $pdo, array $scope): array
         $floors[] = ["floor" => $floors ? "Other" : "Rooms", "rooms" => $others];
     }
     return $floors;
+}
+
+function fdRoomTypes(PDO $pdo, array $scope): array
+{
+    $stmt = $pdo->prepare("
+        SELECT t.*, (SELECT COUNT(*) FROM tbl_pos_hotel_rooms r WHERE r.room_type_id = t.ID) AS room_count
+        FROM tbl_pos_hotel_room_types t
+        WHERE t.Category_Code = :cc AND t.Unit_Code = :uc
+        ORDER BY t.status ASC, t.default_rate ASC, t.type_name ASC
+    ");
+    $stmt->execute([":cc" => $scope["category_code"], ":uc" => $scope["unit_code"]]);
+    return array_map(function ($row) {
+        return [
+            "id" => (int)$row["ID"],
+            "type_code" => (string)$row["type_code"],
+            "type_name" => (string)$row["type_name"],
+            "default_rate" => (float)$row["default_rate"],
+            "max_guests" => (int)$row["max_guests"],
+            "description" => (string)($row["description"] ?? ""),
+            "status" => (string)$row["status"],
+            "room_count" => (int)$row["room_count"],
+        ];
+    }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
+/** room name => {room_type_id, type_name, type_code, default_rate, max_guests, hk_status, ...} */
+function fdRoomInfo(PDO $pdo, array $scope): array
+{
+    $stmt = $pdo->prepare("
+        SELECT r.room_name, r.room_type_id, r.hk_status, r.hk_remarks, r.status_updated_by, r.status_updated_at,
+               t.type_name, t.type_code, t.default_rate, t.max_guests, t.status AS type_status
+        FROM tbl_pos_hotel_rooms r
+        LEFT JOIN tbl_pos_hotel_room_types t ON t.ID = r.room_type_id
+        WHERE r.Category_Code = :cc AND r.Unit_Code = :uc
+    ");
+    $stmt->execute([":cc" => $scope["category_code"], ":uc" => $scope["unit_code"]]);
+    $out = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $out[(string)$row["room_name"]] = [
+            "room_type_id" => $row["room_type_id"] !== null ? (int)$row["room_type_id"] : null,
+            "type_name" => (string)($row["type_name"] ?? ""),
+            "type_code" => (string)($row["type_code"] ?? ""),
+            "default_rate" => $row["default_rate"] !== null ? (float)$row["default_rate"] : null,
+            "max_guests" => $row["max_guests"] !== null ? (int)$row["max_guests"] : null,
+            "hk_status" => (string)$row["hk_status"],
+            "hk_remarks" => (string)($row["hk_remarks"] ?? ""),
+            "status_updated_by" => (string)($row["status_updated_by"] ?? ""),
+            "status_updated_at" => (string)($row["status_updated_at"] ?? ""),
+        ];
+    }
+    return $out;
+}
+
+/** Floors with only the hotel rooms (rooms that have a room type); all rooms until types are set. */
+function fdHotelFloors(array $floors, array $roomInfo): array
+{
+    $typed = array_filter($roomInfo, function ($info) {
+        return $info["room_type_id"] !== null;
+    });
+    if (!$typed) {
+        return $floors;
+    }
+    $out = [];
+    foreach ($floors as $floor) {
+        $rooms = array_values(array_filter($floor["rooms"], function ($room) use ($typed) {
+            return isset($typed[$room]);
+        }));
+        if ($rooms) {
+            $out[] = ["floor" => $floor["floor"], "rooms" => $rooms];
+        }
+    }
+    return $out;
+}
+
+/** Room names from the request that exist in the room list. */
+function fdRequestRoomNames(PDO $pdo, array $scope, $value): array
+{
+    $names = array_values(array_unique(array_filter(array_map(function ($name) {
+        return fdText($name, 100);
+    }, is_array($value) ? $value : [$value]), "strlen")));
+    if (!$names) {
+        throw new PosHotelLedgerException("Select at least one room.");
+    }
+    if (count($names) > 500) {
+        throw new PosHotelLedgerException("Too many rooms at once.");
+    }
+    $check = $pdo->prepare("
+        SELECT 1 FROM tbl_pos_tables
+        WHERE category_code = :cc AND unit_code = :uc AND table_name = :room
+        LIMIT 1
+    ");
+    foreach ($names as $name) {
+        $check->execute([":cc" => $scope["category_code"], ":uc" => $scope["unit_code"], ":room" => $name]);
+        if ($check->fetchColumn() === false) {
+            throw new PosHotelLedgerException("\"{$name}\" was not found.");
+        }
+    }
+    return $names;
 }
 
 function fdStayRow(array $row, ?float $balance = null): array
@@ -488,9 +591,15 @@ try {
         $view = (string)($_GET["view"] ?? "summary");
 
         if ($view === "summary") {
+            $allFloors = fdRoomsByFloor($pdo, $scope);
+            $roomInfo = fdRoomInfo($pdo, $scope);
             respondFrontDesk(true, "OK", [
                 "in_house" => fdInHouse($pdo, $scope),
-                "rooms" => fdRoomsByFloor($pdo, $scope),
+                "rooms" => fdHotelFloors($allFloors, $roomInfo),
+                "all_rooms" => $allFloors,
+                "room_info" => (object)$roomInfo,
+                "room_types" => fdRoomTypes($pdo, $scope),
+                "room_statuses" => POS_HOTEL_ROOM_STATUSES,
                 "settlement_modes" => fdSettlementModes($pdo),
                 "accounts" => fdAccounts($pdo, $scope, true),
                 "comp_types" => POS_HOTEL_COMP_TYPES,
@@ -573,6 +682,18 @@ try {
         if ($view === "approvers") {
             respondFrontDesk(true, "OK", posHotelAdminApprovers($pdo));
         }
+        if ($view === "room_log") {
+            list($from, $to) = fdRange();
+            $stmt = $pdo->prepare("
+                SELECT room_name, from_status, to_status, occupied, remarks, changed_by, changed_at
+                FROM tbl_pos_hotel_room_status_log
+                WHERE Category_Code = :cc AND Unit_Code = :uc AND changed_at BETWEEN :from AND :to
+                ORDER BY changed_at DESC, ID DESC
+                LIMIT 1000
+            ");
+            $stmt->execute([":cc" => $scope["category_code"], ":uc" => $scope["unit_code"], ":from" => $from, ":to" => $to]);
+            respondFrontDesk(true, "OK", $stmt->fetchAll(PDO::FETCH_ASSOC));
+        }
         if ($view === "aging") {
             respondFrontDesk(true, "OK", fdAging($pdo, $scope));
         }
@@ -634,6 +755,7 @@ try {
     if ($action === "check_in") {
         $pdo->beginTransaction();
         $fields = fdReadStayFields($pdo, $scope, $body, 0);
+        posHotelAssertRoomReady($pdo, $scope, $fields["room_name"]);
         $folioNo = posHotelFormatNumber("F", posHotelNextNumber($pdo, $scope, "folio"));
         $pdo->prepare("
             INSERT INTO tbl_pos_hotel_stays
@@ -669,6 +791,10 @@ try {
             throw new PosHotelLedgerException("Only in-house guests can be edited.");
         }
         $fields = fdReadStayFields($pdo, $scope, $body, (int)$stay["ID"]);
+        $moved = $fields["room_name"] !== (string)$stay["room_name"];
+        if ($moved) {
+            posHotelAssertRoomReady($pdo, $scope, $fields["room_name"]);
+        }
         $pdo->prepare("
             UPDATE tbl_pos_hotel_stays
             SET room_name = :room, guest_name = :guest, guest_contact = :contact, guest_count = :count,
@@ -684,8 +810,13 @@ try {
             ":notes" => $fields["notes"],
             ":id" => (int)$stay["ID"],
         ]);
+        if ($moved) {
+            // The room the guest left needs cleaning.
+            posHotelSetRoomStatus($pdo, $scope, (string)$stay["room_name"], "Dirty", $userName,
+                "Room move {$stay['folio_no']} to {$fields['room_name']}");
+        }
         $pdo->commit();
-        respondFrontDesk(true, "Guest details saved.");
+        respondFrontDesk(true, $moved ? "Guest moved to {$fields['room_name']}." : "Guest details saved.");
     }
 
     if ($action === "cancel_stay") {
@@ -758,6 +889,8 @@ try {
                 SET status = 'Checked Out', check_out_at = NOW(), checked_out_by = :by
                 WHERE ID = :id
             ")->execute([":by" => $userName, ":id" => (int)$stay["ID"]]);
+            posHotelSetRoomStatus($pdo, $scope, (string)$stay["room_name"], "Dirty", $userName,
+                "Check-out {$stay['folio_no']}");
         }
         $pdo->commit();
         respondFrontDesk(true, $action === "check_out"
@@ -850,6 +983,116 @@ try {
             "collection_no" => $collectionNo,
             "balance" => posHotelBalance($pdo, "CITY_LEDGER", (int)$account["ID"]),
         ]);
+    }
+
+    if ($action === "save_room_type") {
+        $id = (int)($body["id"] ?? 0);
+        $code = strtoupper(fdText($body["type_code"] ?? "", 20));
+        $name = fdText($body["type_name"] ?? "", 100);
+        $rateText = trim((string)($body["default_rate"] ?? ""));
+        $maxGuests = (int)($body["max_guests"] ?? 0);
+        $status = ($body["status"] ?? "Active") === "Inactive" ? "Inactive" : "Active";
+        $description = fdText($body["description"] ?? "", 300);
+        if (!preg_match('/^[A-Z0-9-]{1,20}$/', $code)) {
+            throw new PosHotelLedgerException("Code: letters, numbers or dashes only (e.g. STD, DLX).");
+        }
+        if (mb_strlen($name) < 2) {
+            throw new PosHotelLedgerException("Enter the room type name.");
+        }
+        if ($rateText === "" || !is_numeric($rateText) || (float)$rateText < 0 || (float)$rateText > 1000000) {
+            throw new PosHotelLedgerException("Enter the rate per night (0 for complimentary rooms).");
+        }
+        if ($maxGuests < 1 || $maxGuests > 50) {
+            throw new PosHotelLedgerException("Max guests must be between 1 and 50.");
+        }
+        $pdo->beginTransaction();
+        $dup = $pdo->prepare("
+            SELECT 1 FROM tbl_pos_hotel_room_types
+            WHERE Category_Code = :cc AND Unit_Code = :uc AND type_code = :code AND ID <> :id
+            LIMIT 1
+        ");
+        $dup->execute([":cc" => $scope["category_code"], ":uc" => $scope["unit_code"], ":code" => $code, ":id" => $id]);
+        if ($dup->fetchColumn() !== false) {
+            throw new PosHotelLedgerException("Room type code {$code} is already used.");
+        }
+        $params = [
+            ":code" => $code,
+            ":name" => $name,
+            ":rate" => posHotelMoney($rateText),
+            ":max" => $maxGuests,
+            ":description" => $description !== "" ? $description : null,
+            ":status" => $status,
+        ];
+        if ($id > 0) {
+            $exists = $pdo->prepare("SELECT 1 FROM tbl_pos_hotel_room_types WHERE ID = :id AND Category_Code = :cc AND Unit_Code = :uc");
+            $exists->execute([":id" => $id, ":cc" => $scope["category_code"], ":uc" => $scope["unit_code"]]);
+            if ($exists->fetchColumn() === false) {
+                throw new PosHotelLedgerException("Room type not found.");
+            }
+            $pdo->prepare("
+                UPDATE tbl_pos_hotel_room_types
+                SET type_code = :code, type_name = :name, default_rate = :rate, max_guests = :max,
+                    description = :description, status = :status
+                WHERE ID = :id
+            ")->execute($params + [":id" => $id]);
+        } else {
+            $pdo->prepare("
+                INSERT INTO tbl_pos_hotel_room_types
+                    (Category_Code, Unit_Code, type_code, type_name, default_rate, max_guests, description, status, created_by)
+                VALUES (:cc, :uc, :code, :name, :rate, :max, :description, :status, :by)
+            ")->execute($params + [":cc" => $scope["category_code"], ":uc" => $scope["unit_code"], ":by" => $userName]);
+        }
+        $pdo->commit();
+        respondFrontDesk(true, "{$name} saved.");
+    }
+
+    if ($action === "assign_rooms") {
+        $names = fdRequestRoomNames($pdo, $scope, $body["room_names"] ?? []);
+        $typeId = (int)($body["room_type_id"] ?? 0);
+        $pdo->beginTransaction();
+        if ($typeId > 0) {
+            $type = $pdo->prepare("SELECT type_name FROM tbl_pos_hotel_room_types WHERE ID = :id AND Category_Code = :cc AND Unit_Code = :uc");
+            $type->execute([":id" => $typeId, ":cc" => $scope["category_code"], ":uc" => $scope["unit_code"]]);
+            if ($type->fetchColumn() === false) {
+                throw new PosHotelLedgerException("Room type not found.");
+            }
+        }
+        $upsert = $pdo->prepare("
+            INSERT INTO tbl_pos_hotel_rooms (Category_Code, Unit_Code, room_name, room_type_id, hk_status)
+            VALUES (:cc, :uc, :room, :type_id, 'Clean')
+            ON DUPLICATE KEY UPDATE room_type_id = VALUES(room_type_id)
+        ");
+        foreach ($names as $name) {
+            $upsert->execute([
+                ":cc" => $scope["category_code"],
+                ":uc" => $scope["unit_code"],
+                ":room" => $name,
+                ":type_id" => $typeId > 0 ? $typeId : null,
+            ]);
+        }
+        $pdo->commit();
+        respondFrontDesk(true, count($names) . " room(s) " . ($typeId > 0 ? "assigned." : "removed from the hotel rooms."));
+    }
+
+    if ($action === "set_room_status") {
+        $names = fdRequestRoomNames($pdo, $scope, $body["room_names"] ?? []);
+        $status = (string)($body["status"] ?? "");
+        $remarks = fdText($body["remarks"] ?? "", 300);
+        if (!in_array($status, POS_HOTEL_ROOM_STATUSES, true)) {
+            throw new PosHotelLedgerException("Invalid room status.");
+        }
+        if ($status === "Out of Order" && mb_strlen($remarks) < 3) {
+            throw new PosHotelLedgerException("Enter the reason the room is out of order.");
+        }
+        $pdo->beginTransaction();
+        foreach ($names as $name) {
+            if ($status === "Out of Order" && posHotelRoomOccupied($pdo, $scope, $name)) {
+                throw new PosHotelLedgerException("{$name} has an in-house guest. Move the guest first.");
+            }
+            posHotelSetRoomStatus($pdo, $scope, $name, $status, $userName, $remarks);
+        }
+        $pdo->commit();
+        respondFrontDesk(true, count($names) . " room(s) marked {$status}.");
     }
 
     if ($action === "void_collection") {

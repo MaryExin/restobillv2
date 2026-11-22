@@ -34,6 +34,11 @@ const POS_HOTEL_ROOM_PRODUCT_ID = "HOTEL-ROOM-NIGHT";
 const POS_HOTEL_ROOM_PRODUCT_NAME = "ROOM CHARGE";
 const POS_HOTEL_ROOM_ORDER_TYPE = "ROOM";
 
+// Housekeeping status of a room. Occupied / vacant comes from the in-house
+// stays, so the front office codes are VC / VD / OC / OD / OOO.
+const POS_HOTEL_ROOM_STATUSES = ["Clean", "Inspected", "Dirty", "Out of Order"];
+const POS_HOTEL_ROOM_READY_STATUSES = ["Clean", "Inspected"];
+
 const POS_HOTEL_ADMIN_ROLES = [
     "1", "2", "ADMIN", "MANAGER", "SUPERVISOR", "ADMIN / SUPERVISOR",
     "SUPER ADMIN", "SUPER_ADMIN", "SUPERADMIN",
@@ -190,6 +195,55 @@ function posHotelEnsureSchema(PDO $pdo): void
                 KEY idx_pos_ar_collections_account (account_id),
                 KEY idx_pos_ar_collections_date (collected_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+        "tbl_pos_hotel_room_types" => "
+            CREATE TABLE IF NOT EXISTS tbl_pos_hotel_room_types (
+                ID INT NOT NULL AUTO_INCREMENT,
+                Category_Code VARCHAR(100) NOT NULL,
+                Unit_Code VARCHAR(100) NOT NULL,
+                type_code VARCHAR(20) NOT NULL,
+                type_name VARCHAR(100) NOT NULL,
+                default_rate DECIMAL(12,2) NOT NULL DEFAULT 0,
+                max_guests INT NOT NULL DEFAULT 2,
+                description VARCHAR(300) NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'Active',
+                created_by VARCHAR(150) NOT NULL DEFAULT '',
+                date_recorded DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                date_updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (ID),
+                UNIQUE KEY uq_pos_hotel_room_types_code (Category_Code, Unit_Code, type_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+        "tbl_pos_hotel_rooms" => "
+            CREATE TABLE IF NOT EXISTS tbl_pos_hotel_rooms (
+                ID INT NOT NULL AUTO_INCREMENT,
+                Category_Code VARCHAR(100) NOT NULL,
+                Unit_Code VARCHAR(100) NOT NULL,
+                room_name VARCHAR(100) NOT NULL,
+                room_type_id INT NULL,
+                hk_status VARCHAR(20) NOT NULL DEFAULT 'Clean',
+                hk_remarks VARCHAR(300) NULL,
+                status_updated_by VARCHAR(150) NULL,
+                status_updated_at DATETIME NULL,
+                date_recorded DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (ID),
+                UNIQUE KEY uq_pos_hotel_rooms_name (Category_Code, Unit_Code, room_name),
+                KEY idx_pos_hotel_rooms_type (room_type_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+        "tbl_pos_hotel_room_status_log" => "
+            CREATE TABLE IF NOT EXISTS tbl_pos_hotel_room_status_log (
+                ID INT NOT NULL AUTO_INCREMENT,
+                Category_Code VARCHAR(100) NOT NULL,
+                Unit_Code VARCHAR(100) NOT NULL,
+                room_name VARCHAR(100) NOT NULL,
+                from_status VARCHAR(20) NULL,
+                to_status VARCHAR(20) NOT NULL,
+                occupied TINYINT(1) NOT NULL DEFAULT 0,
+                remarks VARCHAR(300) NULL,
+                changed_by VARCHAR(150) NOT NULL DEFAULT '',
+                changed_at DATETIME NOT NULL,
+                PRIMARY KEY (ID),
+                KEY idx_pos_hotel_room_log_date (Category_Code, Unit_Code, changed_at),
+                KEY idx_pos_hotel_room_log_room (room_name)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
         "tbl_pos_complimentary" => "
             CREATE TABLE IF NOT EXISTS tbl_pos_complimentary (
                 ID INT NOT NULL AUTO_INCREMENT,
@@ -275,6 +329,93 @@ function posHotelEnsureRoomProduct(PDO $pdo): void
         ":br" => $meta["item_brand"] ?? "BR-DEFAULT",
         ":sku" => POS_HOTEL_ROOM_PRODUCT_ID,
     ]);
+}
+
+/** The room's housekeeping record (room type, status) or null when not set up yet. */
+function posHotelRoomRecord(PDO $pdo, array $scope, string $roomName, bool $lock = false): ?array
+{
+    $stmt = $pdo->prepare("
+        SELECT r.*, t.type_name, t.type_code, t.default_rate, t.max_guests
+        FROM tbl_pos_hotel_rooms r
+        LEFT JOIN tbl_pos_hotel_room_types t ON t.ID = r.room_type_id
+        WHERE r.Category_Code = :cc AND r.Unit_Code = :uc AND r.room_name = :room
+        LIMIT 1" . ($lock ? " FOR UPDATE" : ""));
+    $stmt->execute([":cc" => $scope["category_code"], ":uc" => $scope["unit_code"], ":room" => $roomName]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return is_array($row) ? $row : null;
+}
+
+function posHotelRoomOccupied(PDO $pdo, array $scope, string $roomName): bool
+{
+    $stmt = $pdo->prepare("
+        SELECT 1 FROM tbl_pos_hotel_stays
+        WHERE Category_Code = :cc AND Unit_Code = :uc AND room_name = :room AND status = 'In-House'
+        LIMIT 1
+    ");
+    $stmt->execute([":cc" => $scope["category_code"], ":uc" => $scope["unit_code"], ":room" => $roomName]);
+    return $stmt->fetchColumn() !== false;
+}
+
+/** Sets a room's housekeeping status and writes the log (inside the caller's transaction). */
+function posHotelSetRoomStatus(PDO $pdo, array $scope, string $roomName, string $status, string $by, string $remarks = ""): void
+{
+    if (!in_array($status, POS_HOTEL_ROOM_STATUSES, true)) {
+        throw new PosHotelLedgerException("Invalid room status.");
+    }
+    $room = posHotelRoomRecord($pdo, $scope, $roomName, true);
+    $from = $room ? (string)$room["hk_status"] : null;
+    if ($room) {
+        $pdo->prepare("
+            UPDATE tbl_pos_hotel_rooms
+            SET hk_status = :status, hk_remarks = :remarks, status_updated_by = :by, status_updated_at = NOW()
+            WHERE ID = :id
+        ")->execute([
+            ":status" => $status,
+            ":remarks" => $remarks !== "" ? mb_substr($remarks, 0, 300) : null,
+            ":by" => mb_substr($by, 0, 150),
+            ":id" => (int)$room["ID"],
+        ]);
+    } else {
+        $pdo->prepare("
+            INSERT INTO tbl_pos_hotel_rooms
+                (Category_Code, Unit_Code, room_name, hk_status, hk_remarks, status_updated_by, status_updated_at)
+            VALUES (:cc, :uc, :room, :status, :remarks, :by, NOW())
+        ")->execute([
+            ":cc" => $scope["category_code"],
+            ":uc" => $scope["unit_code"],
+            ":room" => $roomName,
+            ":status" => $status,
+            ":remarks" => $remarks !== "" ? mb_substr($remarks, 0, 300) : null,
+            ":by" => mb_substr($by, 0, 150),
+        ]);
+    }
+    $pdo->prepare("
+        INSERT INTO tbl_pos_hotel_room_status_log
+            (Category_Code, Unit_Code, room_name, from_status, to_status, occupied, remarks, changed_by, changed_at)
+        VALUES (:cc, :uc, :room, :from_status, :to_status, :occupied, :remarks, :by, NOW())
+    ")->execute([
+        ":cc" => $scope["category_code"],
+        ":uc" => $scope["unit_code"],
+        ":room" => $roomName,
+        ":from_status" => $from,
+        ":to_status" => $status,
+        ":occupied" => posHotelRoomOccupied($pdo, $scope, $roomName) ? 1 : 0,
+        ":remarks" => $remarks !== "" ? mb_substr($remarks, 0, 300) : null,
+        ":by" => mb_substr($by, 0, 150),
+    ]);
+}
+
+/** A guest can only be put in a Clean / Inspected room (a room never set up counts as clean). */
+function posHotelAssertRoomReady(PDO $pdo, array $scope, string $roomName): void
+{
+    $room = posHotelRoomRecord($pdo, $scope, $roomName, true);
+    if (!$room || in_array($room["hk_status"], POS_HOTEL_ROOM_READY_STATUSES, true)) {
+        return;
+    }
+    if ($room["hk_status"] === "Out of Order") {
+        throw new PosHotelLedgerException("{$roomName} is Out of Order" . ($room["hk_remarks"] ? " ({$room['hk_remarks']})" : "") . ".");
+    }
+    throw new PosHotelLedgerException("{$roomName} is {$room['hk_status']}. Housekeeping must mark it Clean before check-in.");
 }
 
 /** Dates from check-in through $throughDate (Y-m-d), inclusive. */
