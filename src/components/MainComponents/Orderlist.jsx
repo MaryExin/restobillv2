@@ -45,8 +45,12 @@ import useGetDefaultPrinter from "../../hooks/useGetDefaultPrinter";
 import useBusinessInfo from "../../hooks/useBusinessInfo";
 import useBillingEnabled from "../../hooks/useBillingEnabled";
 import useZustandLayoutMode from "../../context/useZustandLayoutMode";
+import useSecondScreenEnabled from "../../hooks/useSecondScreenEnabled";
 import KioskRightPanel from "./KioskRightPanel";
-import RetailEmptyState from "./PosRetailComponents/RetailEmptyState";
+import RetailCategoryBar from "./PosRetailComponents/RetailCategoryBar";
+
+// Retail POS: selectcategory value of the "All Items" tab (loads every category).
+const RETAIL_ALL_CATEGORY = "__ALL_ITEMS__";
 import ProductVariantModal from "./ProductVariantModal";
 import useMenuProductVariants from "../../hooks/useMenuProductVariants";
 import useCoffeeAddonOptions from "../../hooks/useCoffeeAddonOptions";
@@ -110,6 +114,8 @@ const Orderlist = ({
   const { layoutMode } = useZustandLayoutMode();
   // "Restaurant Version 2" is the stored id behind the "Retail POS" layout option.
   const isRetailPosMode = layoutMode === "Restaurant Version 2";
+  // Customer display (2nd screen) on/off for this PC, in any layout mode.
+  const secondScreenEnabled = useSecondScreenEnabled();
 
   // Kiosk Mode: editable table/session label, initialized from prop or "Table 01".
   const [kioskTableName, setKioskTableName] = useState(
@@ -351,7 +357,10 @@ const Orderlist = ({
             setSelectedSalesType(String(salesTypes[0].sales_type_id));
           }
 
-          if (itemCategories.length > 0) {
+          if (isRetailPosMode) {
+            // Retail POS opens on the "All Items" tab.
+            setselectcategory(RETAIL_ALL_CATEGORY);
+          } else if (itemCategories.length > 0) {
             setselectcategory(itemCategories[0].item_category);
           }
         } else {
@@ -749,9 +758,16 @@ const Orderlist = ({
               category_code: categoryCode,
               unit_code: unitCode,
               sales_type: salesTypeDesc,
-              item_category: trimmedProductSearch ? "" : selectcategory,
+              item_category:
+                trimmedProductSearch || selectcategory === RETAIL_ALL_CATEGORY
+                  ? ""
+                  : selectcategory,
               search: trimmedProductSearch,
-              limit: 100,
+              // "All Items" loads every category (backend maximum is 200).
+              limit:
+                !trimmedProductSearch && selectcategory === RETAIL_ALL_CATEGORY
+                  ? 200
+                  : 100,
             }),
           },
         );
@@ -2681,15 +2697,15 @@ const Orderlist = ({
     }
   }, [isRetailPosMode]);
 
-  // Push live cart to the customer-facing second screen (Kiosk mode only)
+  // Push live cart to the customer-facing second screen (when it is on)
   useEffect(() => {
-    if (layoutMode !== "Kiosk" || !window.kioskAPI?.updateCart) return;
+    if (!secondScreenEnabled || !window.kioskAPI?.updateCart) return;
     const isClear = isClearRef.current;
     isClearRef.current = false;
     window.kioskAPI.updateCart({
       phase: "transaction",
       isClear,
-      tableName: kioskTableName,
+      tableName: layoutMode === "Kiosk" ? kioskTableName : tableselected,
       items: displayCartItems.map((item) => ({
         name: item.name,
         quantity: Number(item.quantity || 0),
@@ -2698,7 +2714,7 @@ const Orderlist = ({
       totalItems,
       totalPrice,
     });
-  }, [layoutMode, displayCartItems, totalItems, totalPrice, kioskTableName]);
+  }, [layoutMode, secondScreenEnabled, displayCartItems, totalItems, totalPrice, kioskTableName, tableselected]);
 
   const additionalTotalItems = additionalCartItems.reduce(
     (sum, i) => sum + Number(i.quantity || 0),
@@ -3282,7 +3298,13 @@ const Orderlist = ({
   // Cart changes do not change menu cards. Reuse their element tree so a tap
   // updates the cart without reconciling every product (or starting JS gestures).
   const menuGridNode = useMemo(() => (
-    <div role="group" aria-label="Available menu" className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+    <div
+      role="group"
+      aria-label="Available menu"
+      className={`grid grid-cols-1 gap-3 ${
+        isRetailPosMode ? "md:grid-cols-2 2xl:grid-cols-3" : "xl:grid-cols-2"
+      }`}
+    >
       {filteredProducts &&
         filteredProducts.map((p, i) => (
           <button
@@ -3368,7 +3390,7 @@ const Orderlist = ({
           </button>
         ))}
     </div>
-  ), [filteredProducts, enableItemPictures, apiHost, addToCart]);
+  ), [filteredProducts, enableItemPictures, apiHost, addToCart, isRetailPosMode]);
 
   // Retail POS: the scanned cart list renders in the roomy center column
   // (below the search bar) instead of the narrow right sidebar, so cashiers
@@ -3424,7 +3446,9 @@ const Orderlist = ({
             readOnly={false}
             openItemInstructionModal={openItemInstructionModal}
             emptyStateText={
-              isRetailPosMode ? "No items scanned yet." : undefined
+              isRetailPosMode
+                ? "No items yet. Tap a product or scan a barcode."
+                : undefined
             }
           />
         )}
@@ -3534,10 +3558,11 @@ const Orderlist = ({
                   </p>
                 </div>
 
-                {/* Right Side: Transfer Table Action */}
+                {/* Right Side: Transfer Table Action (not in Kiosk / Retail POS: no tables) */}
                 {transactionId &&
                   loadedCartItems.length > 0 &&
-                  layoutMode !== "Kiosk" && (
+                  layoutMode !== "Kiosk" &&
+                  !isRetailPosMode && (
                     <button
                       type="button"
                       onClick={openTransferModal}
@@ -3571,7 +3596,10 @@ const Orderlist = ({
             </div>
 
             <div className="flex items-center gap-2">
-              {transactionId && layoutMode !== "Kiosk" && billingEnabled && (
+              {transactionId &&
+                layoutMode !== "Kiosk" &&
+                !isRetailPosMode &&
+                billingEnabled && (
                 <button
                   onClick={openBillingModal}
                   className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-100 rounded-xl "
@@ -3587,18 +3615,19 @@ const Orderlist = ({
               <button
                 onClick={() => {
                   setshoworderlist(false);
+                  // Closing the order clears the customer display.
+                  if (secondScreenEnabled && window.kioskAPI?.updateCart) {
+                    window.kioskAPI
+                      .updateCart({
+                        phase: "transaction",
+                        isClear: true,
+                        items: [],
+                        totalItems: 0,
+                        totalPrice: 0,
+                      })
+                      .catch(() => {});
+                  }
                   if (layoutMode === "Kiosk") {
-                    if (window.kioskAPI?.updateCart) {
-                      window.kioskAPI
-                        .updateCart({
-                          phase: "transaction",
-                          isClear: true,
-                          items: [],
-                          totalItems: 0,
-                          totalPrice: 0,
-                        })
-                        .catch(() => {});
-                    }
                     navigate("/poscorehomescreen");
                   } else if (isRetailPosMode) {
                     navigate("/poscorehomescreen");
@@ -3862,6 +3891,18 @@ const Orderlist = ({
                 </div>
               </div>
 
+              {isRetailPosMode && !productsearch.trim() && (
+                <RetailCategoryBar
+                  categories={categorylist}
+                  allValue={RETAIL_ALL_CATEGORY}
+                  selected={selectcategory}
+                  onSelect={(category) => {
+                    setselectcategory(category);
+                    setSelectedSubcategory("");
+                  }}
+                />
+              )}
+
               {enableSubcategories &&
                 availableSubcategories.length > 0 &&
                 !productsearch.trim() && (
@@ -3926,34 +3967,27 @@ const Orderlist = ({
                   </div>
                 )}
 
-              {isRetailPosMode &&
-              totalItems === 0 &&
-              !productsearch.trim() &&
-              !selectedSubcategory ? (
-                <RetailEmptyState />
-              ) : isRetailPosMode &&
-                !productsearch.trim() &&
-                !selectedSubcategory ? (
-                // Retail POS: show the scanned cart here, below the search bar, instead of
-                // the narrow right sidebar — more room to review items while scanning.
-                <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
-                  {cartItemsListNode}
-                </div>
-              ) : (
-                <div className="flex-1 min-h-0 overflow-hidden">
-                  <div className="h-full overflow-y-auto overscroll-contain px-4 pb-4 no-scrollbar">
-                    <div className="flex items-center justify-between gap-3 px-1 pb-3">
-                      <h3 className="text-sm font-[Poppins-SemiBold]" style={{ color: "var(--app-text)" }}>
-                        Available menu
-                      </h3>
-                      <span className="text-xs font-[Poppins-Regular]" style={{ color: "var(--app-muted-text)" }}>
-                        {filteredProducts?.length || 0} item{filteredProducts?.length === 1 ? "" : "s"}
-                      </span>
-                    </div>
-                    {menuGridNode}
+              {/* Products are always visible (Retail POS included); the cart
+                  lives in the right sidebar. */}
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <div className="h-full overflow-y-auto overscroll-contain px-4 pb-4 no-scrollbar">
+                  <div className="flex items-center justify-between gap-3 px-1 pb-3">
+                    <h3 className="text-sm font-[Poppins-SemiBold]" style={{ color: "var(--app-text)" }}>
+                      {isRetailPosMode
+                        ? productsearch.trim()
+                          ? "Search results"
+                          : selectcategory === RETAIL_ALL_CATEGORY
+                            ? "All Items"
+                            : selectcategory || "Products"
+                        : "Available menu"}
+                    </h3>
+                    <span className="text-xs font-[Poppins-Regular]" style={{ color: "var(--app-muted-text)" }}>
+                      {filteredProducts?.length || 0} item{filteredProducts?.length === 1 ? "" : "s"}
+                    </span>
                   </div>
+                  {menuGridNode}
                 </div>
-              )}
+              </div>
             </main>
 
             {layoutMode === "Kiosk" ? (
@@ -3978,7 +4012,11 @@ const Orderlist = ({
               />
             ) : (
               <aside
-                className="relative flex-col hidden min-h-0 overflow-hidden transition-colors w-80 lg:flex"
+                className={`relative flex-col hidden min-h-0 overflow-hidden transition-colors ${
+                  // Retail POS: the cart is the whole sidebar, so show it from
+                  // tablet width up and give it more room.
+                  isRetailPosMode ? "w-80 md:flex xl:w-96" : "w-80 lg:flex"
+                }`}
                 style={{
                   borderLeft: "1px solid var(--app-border)",
                   backgroundColor: "var(--app-surface-soft)",
@@ -4083,44 +4121,29 @@ const Orderlist = ({
                   </div>
                 )}
 
+                {/* Retail POS: cart items fill the sidebar; the payment
+                    button stays pinned below them. */}
                 {isRetailPosMode && (
-                  <div
-                    className="mx-4 mt-4 rounded-2xl border p-3 text-xs space-y-1.5"
+                  <div className="flex-1 min-h-0 mt-2 overflow-y-auto no-scrollbar">
+                    {cartItemsListNode}
+                  </div>
+                )}
+
+                {isRetailPosMode && (
+                  <button
+                    type="button"
+                    onClick={() => setSummaryCart(true)}
+                    disabled={totalItems === 0}
+                    className="flex shrink-0 items-center justify-center gap-2 px-4 py-3 mx-4 mt-4 text-sm font-[Poppins-SemiBold] border rounded-2xl transition-colors disabled:opacity-50"
                     style={{
-                      borderColor: "var(--app-border)",
+                      borderColor: "var(--app-accent)",
+                      color: "var(--app-accent)",
                       background: "var(--app-surface)",
                     }}
                   >
-                    <div className="flex items-center justify-between">
-                      <span style={{ color: "var(--app-muted-text)" }}>
-                        Sub Total
-                      </span>
-                      <span style={{ color: "var(--app-text)" }}>
-                        ₱{totalPrice.toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span style={{ color: "var(--app-muted-text)" }}>
-                        Discounts
-                      </span>
-                      <span style={{ color: "var(--app-text)" }}>---</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span style={{ color: "var(--app-muted-text)" }}>
-                        Tax
-                      </span>
-                      <span style={{ color: "var(--app-text)" }}>---</span>
-                    </div>
-                    <div
-                      className="flex items-center justify-between pt-1.5 mt-1 border-t font-bold"
-                      style={{ borderColor: "var(--app-border)" }}
-                    >
-                      <span style={{ color: "var(--app-text)" }}>Total</span>
-                      <span style={{ color: "var(--app-accent)" }}>
-                        ₱{totalPrice.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
+                    <FaShoppingCart />
+                    View Full Summary
+                  </button>
                 )}
 
                 <button
@@ -4132,7 +4155,11 @@ const Orderlist = ({
                       ? totalItems === 0 || isKioskCharging
                       : false
                   }
-                  className="flex items-center justify-center gap-2 px-4 py-3 mx-4 mt-4 text-sm font-semibold text-gray-100 rounded-2xl disabled:opacity-50"
+                  className={`flex shrink-0 items-center justify-center gap-2 px-4 py-3 mx-4 text-sm font-semibold text-gray-100 rounded-2xl disabled:opacity-50 ${
+                    isRetailPosMode ? "mt-2" : "mt-4"
+                  } ${
+                    isRetailPosMode ? "mb-4" : ""
+                  }`}
                   style={{
                     background:
                       "linear-gradient(180deg, var(--app-accent) 0%, var(--app-accent-secondary) 100%)",
@@ -4162,7 +4189,7 @@ const Orderlist = ({
                     </button>
                   )}
 
-                  {canPrintOnly && (
+                  {canPrintOnly && !isRetailPosMode && (
                     <ButtonComponent
                       onClick={handlePrintOnly}
                       variant="warning"
@@ -4176,8 +4203,7 @@ const Orderlist = ({
                   )}
                 </div>
 
-                {/* Retail POS: cart list now renders in the center column below
-                  the search bar (more room while scanning) instead of here. */}
+                {/* Retail POS renders its cart list above the totals instead. */}
                 {!isRetailPosMode && (
                   <div className="flex-1 min-h-0 pr-2 overflow-y-auto">
                     {cartItemsListNode}
@@ -5605,7 +5631,9 @@ const Orderlist = ({
                 <div
                   className={`mt-4 py-2 border-y border-slate-100/10 font-mono text-base font-bold ${isDark ? "text-slate-300" : "text-slate-700"}`}
                 >
-                  TABLE: {tableselected}
+                  {isRetailPosMode
+                    ? tableselected || "Register"
+                    : `TABLE: ${tableselected}`}
                 </div>
               </div>
 
@@ -5680,7 +5708,20 @@ const Orderlist = ({
 
               {/* ACTION BUTTONS */}
               <div className="flex flex-col gap-3 p-8 pt-0">
-                {layoutMode !== "Kiosk" && (
+                {isRetailPosMode ? (
+                  // Retail POS: no table orders, so the summary goes straight
+                  // to payment like the cart's "Proceed to Payment" button.
+                  <button
+                    onClick={() => {
+                      setSummaryCart(false);
+                      handleKioskCharge();
+                    }}
+                    disabled={totalItems === 0 || isKioskCharging}
+                    className="w-full py-5 font-black text-white text-lg transition-all bg-blue-600 shadow-xl rounded-[1.5rem] hover:bg-blue-500 shadow-blue-600/30 active:scale-95 uppercase tracking-widest disabled:opacity-50"
+                  >
+                    {isKioskCharging ? "PROCESSING..." : "PROCEED TO PAYMENT"}
+                  </button>
+                ) : layoutMode !== "Kiosk" && (
                   <button
                     onClick={handleGenerateQR}
                     className="w-full py-5 font-black text-white text-lg transition-all bg-blue-600 shadow-xl rounded-[1.5rem] hover:bg-blue-500 shadow-blue-600/30 active:scale-95 uppercase tracking-widest"

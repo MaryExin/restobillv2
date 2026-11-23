@@ -1482,7 +1482,17 @@ const ViewOrdering = () => {
     }
 
     if (isRetailPosMode) {
-      openOrderList(RETAIL_DEFAULT_TABLE, "");
+      // "Edit" from the payments list reopens that pending order.
+      if (location.state?.kioskEdit) {
+        const { kioskTransactionId, kioskTableName } = location.state;
+        openOrderList(
+          kioskTableName || RETAIL_DEFAULT_TABLE,
+          kioskTransactionId || "",
+        );
+        navigate(location.pathname, { replace: true, state: {} });
+      } else {
+        openOrderList(RETAIL_DEFAULT_TABLE, "");
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

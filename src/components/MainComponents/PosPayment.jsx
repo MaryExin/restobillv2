@@ -21,6 +21,7 @@ import {
   FiChevronDown,
 } from "react-icons/fi";
 import useZustandLayoutMode from "../../context/useZustandLayoutMode";
+import useSecondScreenEnabled from "../../hooks/useSecondScreenEnabled";
 import { FaMoneyBill, FaArrowLeft } from "react-icons/fa";
 import { useTheme } from "../../context/ThemeContext";
 import useApiHost from "../../hooks/useApiHost";
@@ -523,7 +524,7 @@ function SummaryPanel({ isDark, viewMode, summary }) {
   );
 }
 
-function HeaderRow({ isDark, mode, isKiosk }) {
+function HeaderRow({ isDark, mode, wideActions }) {
   const headers = [
     "Actions",
     "Transaction ID",
@@ -542,7 +543,7 @@ function HeaderRow({ isDark, mode, isKiosk }) {
           ? "border-white/5 bg-slate-950/70 text-slate-300"
           : "border-slate-200 bg-slate-50 text-slate-700"
       }`}
-      style={{ gridTemplateColumns: isKiosk ? TABLE_COLUMN_TEMPLATE_KIOSK : TABLE_COLUMN_TEMPLATE }}
+      style={{ gridTemplateColumns: wideActions ? TABLE_COLUMN_TEMPLATE_KIOSK : TABLE_COLUMN_TEMPLATE }}
     >
       {headers.map((header) => (
         <div
@@ -850,6 +851,8 @@ function TransactionRow({ index, style, data }) {
   const onRefund = data.onRefund;
   const onEdit = data.onEdit;
   const isKiosk = data.isKiosk;
+  // Kiosk and Retail POS can reopen a pending order in the ordering screen.
+  const canEdit = data.canEdit;
   const mode = data.mode;
 
   const remarksText =
@@ -894,7 +897,7 @@ function TransactionRow({ index, style, data }) {
             ? "border-white/5 hover:bg-white/[0.03]"
             : "border-slate-100 hover:bg-slate-50"
         }`}
-        style={{ gridTemplateColumns: isKiosk ? TABLE_COLUMN_TEMPLATE_KIOSK : TABLE_COLUMN_TEMPLATE }}
+        style={{ gridTemplateColumns: isKiosk || canEdit ? TABLE_COLUMN_TEMPLATE_KIOSK : TABLE_COLUMN_TEMPLATE }}
       >
         <div className="flex items-center gap-2 px-5 py-4">
           {isKiosk ? (
@@ -928,7 +931,7 @@ function TransactionRow({ index, style, data }) {
               >
                 Void
               </button>
-              {isKiosk && (
+              {canEdit && (
                 <button
                   type="button"
                   onClick={() => onEdit(row)}
@@ -1024,11 +1027,13 @@ export default function PosPayment() {
   const navigate = useNavigate();
   const location = useLocation();
   const { layoutMode } = useZustandLayoutMode();
+  // Customer display (2nd screen) on/off for this PC, in any layout mode.
+  const secondScreenEnabled = useSecondScreenEnabled();
   const remarksInputRef = useRef(null);
 
-  // Push payment-phase state to the Kiosk second screen when the payment modal is open
+  // Push payment-phase state to the second screen when the payment modal is open
   const handleSecondScreenPaymentPhase = useCallback((method, txItems = [], summary = null) => {
-    if (layoutMode !== "Kiosk" || !window.kioskAPI?.updateCart) return;
+    if (!secondScreenEnabled || !window.kioskAPI?.updateCart) return;
     const payload = {
       phase: method ? "payment" : "transaction",
       paymentMethod: method ? String(method).toUpperCase() : null,
@@ -1040,7 +1045,7 @@ export default function PosPayment() {
       payload.paymentSummary = summary;
     }
     window.kioskAPI.updateCart(payload).catch(() => {});
-  }, [layoutMode]);
+  }, [secondScreenEnabled]);
 
   const [viewMode, setViewMode] = useState("pending");
   const [pendingTransactions, setPendingTransactions] = useState([]);
@@ -1750,6 +1755,8 @@ export default function PosPayment() {
       isDark,
       mode: viewMode,
       isKiosk: layoutMode === "Kiosk",
+      // "Restaurant Version 2" is the stored id of the Retail POS layout.
+      canEdit: layoutMode === "Kiosk" || layoutMode === "Restaurant Version 2",
       onOpen: (row) => {
         setSelectedTransaction(row);
         setIsPaymentModalOpen(true);
@@ -1968,7 +1975,11 @@ export default function PosPayment() {
                 ) : (
                   <div className="overflow-x-auto">
                     <div style={{ minWidth: layoutMode === "Kiosk" ? TABLE_MIN_WIDTH_KIOSK : TABLE_MIN_WIDTH }}>
-                      <HeaderRow isDark={isDark} mode={viewMode} isKiosk={layoutMode === "Kiosk"} />
+                      <HeaderRow
+                        isDark={isDark}
+                        mode={viewMode}
+                        wideActions={layoutMode === "Kiosk" || layoutMode === "Restaurant Version 2"}
+                      />
                       <List
                         height={LIST_HEIGHT}
                         itemCount={filteredTransactions.length}
@@ -2013,7 +2024,7 @@ export default function PosPayment() {
         readOnly={isPaymentReadOnly}
         onSaved={() => {
           fetchAll();
-          if (layoutMode === "Kiosk" && window.kioskAPI?.updateCart) {
+          if (secondScreenEnabled && window.kioskAPI?.updateCart) {
             window.kioskAPI.updateCart({
               phase: "transaction",
               isClear: true,

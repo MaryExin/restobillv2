@@ -1,19 +1,20 @@
 import { useEffect } from "react";
-import useZustandLayoutMode from "../context/useZustandLayoutMode";
+import useSecondScreenEnabled from "./useSecondScreenEnabled";
 
 /**
- * Manages the customer-facing second monitor window in Kiosk Mode.
- * - Opens a dedicated BrowserWindow on the secondary display when Kiosk Mode is active.
- * - Closes it automatically when switching back to Restaurant mode.
+ * Manages the customer-facing second monitor window (any layout mode).
+ * - Opens a dedicated BrowserWindow on the secondary display when the
+ *   "Customer Display (2nd Screen)" setting is on.
+ * - Closes it automatically when the setting is turned off.
  * - No-ops gracefully in browser / non-Electron environments.
  */
 export function useKioskSecondScreen() {
-  const { layoutMode } = useZustandLayoutMode();
+  const secondScreenEnabled = useSecondScreenEnabled();
 
   useEffect(() => {
     if (!window.kioskAPI) return;
 
-    if (layoutMode !== "Kiosk") {
+    if (!secondScreenEnabled) {
       window.kioskAPI.closeSecondScreen().catch(() => {});
       return;
     }
@@ -26,5 +27,5 @@ export function useKioskSecondScreen() {
         }
       })
       .catch(console.error);
-  }, [layoutMode]);
+  }, [secondScreenEnabled]);
 }
