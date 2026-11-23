@@ -1,3 +1,4 @@
+import { standaloneFetch } from "../../utils/standaloneFetch";
 // CmpEmployeeInfo.jsx
 // Full rewrite with screenshot-style top nav
 // Consistent URL handling
@@ -981,7 +982,7 @@ const CmpEmployeeInfo = () => {
     }
 
     try {
-      const response = await fetch(employeeInfoUploadUrl, {
+      const response = await standaloneFetch(employeeInfoUploadUrl, {
         method: "POST",
         headers: {
           Authorization: "Bearer " + localStorage.getItem("access_token"),
@@ -1072,7 +1073,7 @@ const CmpEmployeeInfo = () => {
     }
 
     try {
-      const response = await fetch(editEmployeeInfoUrl, {
+      const response = await standaloneFetch(editEmployeeInfoUrl, {
         method: "POST",
         headers: {
           Authorization: "Bearer " + localStorage.getItem("access_token"),

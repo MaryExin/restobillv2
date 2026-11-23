@@ -1,3 +1,4 @@
+import { standaloneFetch } from "./standaloneFetch";
 /**
  * Audit Trail — fire-and-forget activity logger.
  *
@@ -40,7 +41,7 @@ async function resolveApiHost() {
       const host = await window.appConfig.getApiHost();
       return String(host || "").trim().replace(/\/+$/, "");
     }
-    const res = await fetch("./ip.txt", { cache: "no-store" });
+    const res = await standaloneFetch("./ip.txt", { cache: "no-store" });
     const txt = await res.text();
     const map = parseIpConfigText(txt);
     return (map.LOCAL || txt).trim().replace(/\/+$/, "");
@@ -79,7 +80,7 @@ export async function logActivity(
       _logged_by: firstName || userId || "",
     });
 
-    await fetch(`${apiHost}/api/pos_activity_logs.php`, {
+    await standaloneFetch(`${apiHost}/api/pos_activity_logs.php`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

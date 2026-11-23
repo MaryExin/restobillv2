@@ -1,0 +1,129 @@
+RESTOBILL BACKEND FOR EXISTING XAMPP — WINDOWS AND MAC
+
+This ZIP contains the PHP API and its Composer dependencies. It accompanies the
+frontend-only Lightem Pos installers. It does not install XAMPP, start services,
+replace a database, create accounts, or contain store data or private credentials.
+Use PHP 8.2 or newer compatible with PHP 8.2, with Apache and MySQL/MariaDB.
+
+UPDATING AN EXISTING STORE
+
+1. Close the POS on connected devices and back up the existing backend files and
+   both databases. Keep a copy outside the public web folder.
+2. Preserve htdocs/.env and htdocs/api/config.php. This ZIP intentionally omits
+   them. Preserve uploaded images, profile pictures, documents and store data.
+3. Merge the contents of this ZIP's htdocs folder into the existing XAMPP htdocs:
+   Windows: C:\xampp\htdocs
+   Mac: /Applications/XAMPP/xamppfiles/htdocs
+   The API must be htdocs/api, not htdocs/backend/api or htdocs/htdocs/api.
+   Replace the shipped PHP files and Composer vendor files together. Keep local
+   customizations backed up; review conflicts before replacing customized files.
+4. Merge the supplied .htaccess protections with any existing Apache rules. Keep
+   Authorization header forwarding in api/.htaccess. Never make .env, configuration
+   backups, src or vendor downloadable. Apache must allow .htaccess overrides.
+5. Start/restart XAMPP Apache and MySQL as appropriate, then reopen the POS. The
+   frontend-only installers use http://localhost on the store computer (Apache
+   port 80). Phones use the desktop app's QR address on the same local network.
+
+No configuration, password or database reset is part of this file update. Keep
+the existing SECRET_KEY and database connection values. Existing developer access
+is retained; this ZIP does not create or reset a developer or administrator login.
+The unused legacy import_db.php endpoint is disabled with HTTP 410. It previously
+allowed an unauthenticated import into a hard-coded database. Current authorized
+POS backup/reset endpoints and their existing access checks are retained.
+
+CONFIGURING A NEW BACKEND
+
+The configuration-templates folder is outside htdocs intentionally. Copy
+.env.example to htdocs/.env and config.example.php to htdocs/api/config.php only
+when those files do not already exist. Enter your own primary database name,
+database username/password, host and port in BOTH files. There is no default
+primary database name. The report database is reports_database. Use port 3306
+for a normal XAMPP MySQL installation, or the actual configured port.
+
+Generate a private signing secret on the server, using its PHP executable:
+  php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
+Put that output in SECRET_KEY; do not share it. Replace every ENTER_/GENERATE_
+placeholder before use. Do not reuse another store's configuration or signing
+secret. Limit configuration-file access to the administrator and Apache account.
+
+This is a software bundle, not a new-store database/account provisioning tool.
+An empty schema still needs the store's administrator/developer account setup and
+business/product configuration through the existing setup workflow.
+
+MISSING FEATURE TABLES
+
+The backend's reviewed catalog covers 87 approved POS tables. Its schema helper
+can create missing approved tables when
+the database account has CREATE privileges. It does not replace existing tables
+or import customer/business records. The optional manual-sql folder contains
+CREATE TABLE IF NOT EXISTS statements only. New tables use InnoDB, DYNAMIC row
+format and utf8mb4_general_ci. Existing table engines, collations and rows remain
+unchanged. Legacy HRIS/payroll tables are outside this automatic catalog.
+If table creation is restricted, an administrator can select the configured
+primary database and run create-missing-primary-tables.sql, then select
+reports_database and run create-missing-report-tables.sql. These scripts do not
+create databases, change existing columns, populate rows or generate login accounts.
+If an existing table is missing a newer column, apply the specific reviewed
+migration separately; automatic table creation does not change that table.
+Do not run unrelated historical ALTER scripts blindly or import sample CSV rows.
+
+OPTIONAL EMAIL AND REMOTE INTEGRATIONS
+
+No outbound-service credentials are embedded. Leave these settings blank to keep
+the optional integration disabled; requests return a configuration error.
+
+SMTP_HOST, SMTP_PORT, SMTP_ENCRYPTION (tls or ssl), SMTP_USERNAME, SMTP_PASSWORD,
+SMTP_FROM_ADDRESS and SMTP_FROM_NAME configure outgoing email. Default transport
+is TLS on port 587; an existing SSL server can use ssl and port 465.
+SMTP_REPORT_TO_ADDRESS is the consolidated-report recipient. SMTP_BOARD_TO and
+SMTP_BOARD_CC configure the legacy notification recipients; CC accepts comma or
+semicolon-separated email addresses. Request/customer-specific recipients retain
+their existing behavior. No email is sent during packaging or verification.
+
+REMOTE_ORDERS_API_URL is the HTTPS endpoint without the Orders parameter, and
+REMOTE_ORDERS_API_KEY is its private bearer credential. The API appends Orders
+using the selected branch. The separate transaction-loading integration uses
+REMOTE_TRANSACTIONS_DB_HOST, REMOTE_TRANSACTIONS_DB_PORT (default 3306),
+REMOTE_TRANSACTIONS_DB_NAME, REMOTE_TRANSACTIONS_DB_USER and
+REMOTE_TRANSACTIONS_DB_PASS. Keep these blank unless that remote service is used;
+they do not change the configured local primary database or reports_database.
+OPENAI_API_KEY and WEB_SYNC_DB_* are optional private
+settings for their existing integrations. Do not put keys in frontend files.
+
+SERVER CHECKS
+
+Required PHP extensions include PDO_mysql, mysqli, curl, mbstring, GD, OpenSSL,
+DOM, XML/XMLReader/XMLWriter, SimpleXML, ZIP, fileinfo, iconv and zlib. XAMPP PHP
+8.2 includes these, but disabled extensions must be enabled in its php.ini.
+The included vendor directory supports CSV/XLSX exports, SMTP and .env loading.
+Composer is not needed on the store computer; dependencies and licenses are included.
+
+Apache needs write access only to runtime folders that the app uses: uploads,
+item_pictures, profile_pictures, pos_second_screen and api/images. Preserve their
+existing files. Keep the included rules blocking executable uploads. Do not grant
+everyone write access to all htdocs. On Mac, use the actual Apache account/group
+(commonly daemon) when granting access to these folders.
+
+Database exports require a working mysqldump binary. POS_MYSQLDUMP_PATH can specify
+its absolute path. POS_DB_BACKUP_DIR must be a private directory outside htdocs.
+
+With Apache running, an unauthenticated GET to
+http://localhost/api/pos_business_setup.php should return a nonempty JSON error
+(normally HTTP 400), not 404 or an empty response. Sign in as developer to use
+Settings > Business Setup. A missing developer account is not created by copying files.
+
+QR ordering runs from the desktop POS on the store computer. Configure its branch
+and QR host, keep the app open, and connect phones to the same LAN. Allow the app's
+QR port (normally TCP 8787) on the private local network when the firewall asks.
+The phone never connects directly to MySQL.
+
+BUILD AND INTEGRITY INFORMATION
+
+backend-manifest.json records each packaged file's SHA-256 and exact Composer
+package versions. backend-release.json records the ZIP hash. The backend/composer
+manifest and lock file make dependencies reproducible. Developers can rebuild in
+a separate directory with Composer install --no-dev --no-scripts --no-plugins.
+Use the locked dependencies and keep the empty-namespace autoloader mapped to src/.
+The package builder is installer/scripts/backend-bundle.cjs. It never installs,
+connects to a database or sends mail. Configuration templates contain placeholders
+only; no database records, uploads, logs or existing credentials are included.

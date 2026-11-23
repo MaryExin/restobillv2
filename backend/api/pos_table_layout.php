@@ -10,12 +10,14 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 $config = require __DIR__ . "/config.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 
 $conn = new mysqli(
     $config["host"],
     $config["user"],
     $config["pass"],
-    $config["db"]
+    $config["db"],
+    (int)($config['port'] ?? 3306)
 );
 
 if ($conn->connect_error) {
@@ -26,27 +28,11 @@ if ($conn->connect_error) {
 
 $conn->set_charset($config["charset"] ?? "utf8mb4");
 
-$createTableSql = "
-    CREATE TABLE IF NOT EXISTS tbl_pos_table_layout (
-        ID INT NOT NULL AUTO_INCREMENT,
-        category_code VARCHAR(100) NOT NULL,
-        unit_code VARCHAR(100) NOT NULL,
-        layout_key VARCHAR(100) NOT NULL DEFAULT 'ordering',
-        positions_json LONGTEXT NULL,
-        groups_json LONGTEXT NULL,
-        date_recorded DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        date_updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        PRIMARY KEY (ID),
-        UNIQUE KEY uq_pos_table_layout_scope (category_code, unit_code, layout_key)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-";
-
-if (!$conn->query($createTableSql)) {
-    http_response_code(500);
-    echo json_encode([
-        "status" => "error",
-        "message" => "Failed to prepare table layout storage",
-    ]);
+try {
+    posEnsureTables($conn, ['tbl_pos_table_layout']);
+} catch (PosAutoSchemaException $e) {
+    http_response_code(503);
+    echo json_encode(["status" => "error", "message" => $e->getMessage()]);
     $conn->close();
     exit;
 }

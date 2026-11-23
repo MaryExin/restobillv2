@@ -13,6 +13,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 date_default_timezone_set("Asia/Manila");
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/pos_report_mirror.php";
 require_once __DIR__ . "/../src/PosCurrentBillItems.php";
 
@@ -303,6 +304,8 @@ try {
     $loyalty_member_id = (int)($body["loyalty_member_id"] ?? 0);
     $loyalty_points_redeemed = (int)($body["loyalty_points_redeemed"] ?? 0);
     $loyalty_discount_amount = (float)($body["loyalty_discount_amount"] ?? 0);
+
+    posEnsureTables($pdo, [...POS_TRANSACTION_MIRROR_SOURCE_TABLES, 'tbl_pos_settings', 'tbl_pos_document_counters', 'lkp_loyalty_cs_name']);
 
     $discountCeiling = getDiscountCeiling($pdo);
     if ($discountCeiling > 0 && $Discount > $discountCeiling) {
@@ -1041,7 +1044,7 @@ try {
         $pdo->rollBack();
     }
 
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "success" => false,
         "message" => $e->getMessage(),

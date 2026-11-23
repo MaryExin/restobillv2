@@ -33,7 +33,8 @@ $database = new Database(
     $config['user'] ?? '',
     $config['pass'] ?? '',
     $config['driver'] ?? 'sqlite',
-    $config['sqlite_path'] ?? ''
+    $config['sqlite_path'] ?? '',
+    (int)($config['port'] ?? 3306)
 );
 
 $user_gateway = new UserGateway($database);

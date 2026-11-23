@@ -1,0 +1,458 @@
+{
+  "schemaVersion": 1,
+  "catalog": "primary",
+  "newTableEngine": "preserve reviewed definition",
+  "newTableCollation": "utf8mb4_general_ci",
+  "excludedTables": {
+    "tbl_payroll_employee_masterlist": "Legacy HRIS/payroll schema exceeds the utf8mb4 row-size limit; retain its existing audited schema or migrate it separately."
+  },
+  "sources": {
+    "database/2026-06-28_pos_settings_layout_mode.sql": "f4b049e553bfa9811cfcb4c504d4a4fc14e46b7f2286337690f79b3b498e1af8",
+    "database/2026-07-23_tbl_pos_user_permissions.sql": "1412fe0538525aac2fc62b6f8a8ace2d27375aa507d51003bf8aab14a0970a69",
+    "database/2026-11-13_grumpy_primary_schema.sql": "c4c1d0417b8046ae9f0d7f49ec4dc140d8b9d7c4e6f1456a86ca9a676f0ab525",
+    "database/2026-11-16_pos_optional_api_tables.sql": "5c69ca0b110e0df56125dc1ab3b84bf2451a37caf39906b2bed2d3fe30fa4eab",
+    "database/2026-11-16_pos_table_layout.sql": "c3f2b2800aff5dadaeb4996c389c90f7b9634f66260ff1e0866ad98f382601fb"
+  },
+  "tables": {
+    "lkp_discount_type": {
+      "sql": "CREATE TABLE IF NOT EXISTS `lkp_discount_type` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `discount_name` varchar(50) NOT NULL,\n  `calculation_type` enum('percentage','fixed') DEFAULT 'percentage',\n  `default_value` decimal(5,2) DEFAULT 0.00,\n  `is_vat_exempt` tinyint(1) DEFAULT 0,\n  `is_system_defined` tinyint(1) DEFAULT 0,\n  `industry_type` enum('universal','fnb','retail') DEFAULT 'universal',\n  `status` enum('active','inactive') DEFAULT 'active',\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "lkp_loyalty_cs_name": {
+      "sql": "CREATE TABLE IF NOT EXISTS `lkp_loyalty_cs_name` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `customer_name` varchar(150) NOT NULL,\n  `phone_number` varchar(20) NOT NULL,\n  `loyalty_points` decimal(10,2) NOT NULL DEFAULT 0.00,\n  `date_registered` datetime NOT NULL DEFAULT current_timestamp(),\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uniq_loyalty_phone` (`phone_number`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "lkp_sales_type": {
+      "sql": "CREATE TABLE IF NOT EXISTS `lkp_sales_type` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `sales_type_id` varchar(45) NOT NULL,\n  `description` varchar(45) NOT NULL,\n  `deletestatus` varchar(45) NOT NULL,\n  `usertracker` varchar(45) NOT NULL,\n  `createdtime` varchar(45) NOT NULL,\n  PRIMARY KEY (`sales_type_id`),\n  UNIQUE KEY `id_UNIQUE` (`seq`),\n  UNIQUE KEY `sales_type_id_UNIQUE` (`sales_type_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_employees": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_employees` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `payroll_empid` varchar(255) NOT NULL,\n  `empid` varchar(255) NOT NULL,\n  `user_id` varchar(255) NOT NULL,\n  `firstname` varchar(45) NOT NULL,\n  `middlename` varchar(45) DEFAULT NULL,\n  `lastname` varchar(45) NOT NULL,\n  `position` varchar(45) NOT NULL,\n  `department` varchar(45) NOT NULL,\n  `birthdate` date NOT NULL,\n  `sss` bigint(20) NOT NULL,\n  `phic` bigint(20) NOT NULL,\n  `mdf` bigint(20) NOT NULL,\n  `tin` bigint(20) NOT NULL,\n  `contact_no` bigint(20) NOT NULL,\n  `email` varchar(45) NOT NULL,\n  `address` varchar(45) NOT NULL,\n  `salary` double NOT NULL,\n  `salary_type` varchar(255) NOT NULL,\n  `date_started` date NOT NULL,\n  `status` varchar(45) NOT NULL,\n  `tax_class` varchar(45) NOT NULL,\n  `spp_class` varchar(45) NOT NULL,\n  `busunit_code` varchar(45) NOT NULL,\n  `factordays` int(11) NOT NULL,\n  `image_filename` varchar(255) DEFAULT NULL,\n  `deletestatus` varchar(45) NOT NULL,\n  `usertracker` varchar(255) NOT NULL,\n  `createdtime` datetime NOT NULL,\n  PRIMARY KEY (`empid`),\n  UNIQUE KEY `seq_UNIQUE` (`seq`),\n  UNIQUE KEY `shortuuid_UNIQUE` (`empid`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_expenses": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_expenses` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `busunitcode` varchar(45) DEFAULT NULL,\n  `inv_number` varchar(255) DEFAULT NULL,\n  `expenses_desc` varchar(255) DEFAULT NULL,\n  `expenses_amount` varchar(45) DEFAULT NULL,\n  `user` varchar(45) DEFAULT NULL,\n  `deletestatus` varchar(45) DEFAULT NULL,\n  `datacreated` datetime DEFAULT NULL,\n  PRIMARY KEY (`seq`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_customer_list": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_customer_list` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `customer_id` int(11) NOT NULL,\n  `customer_type` varchar(255) NOT NULL,\n  `customer_name` varchar(255) NOT NULL,\n  `customer_id_number` varchar(255) NOT NULL,\n  `ordering_passcode` varchar(255) NOT NULL,\n  `tin` varchar(255) NOT NULL,\n  `business_style` varchar(255) NOT NULL,\n  `phone` varchar(255) NOT NULL,\n  `address` varchar(255) NOT NULL,\n  `email_address` varchar(255) NOT NULL,\n  `record_status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_customer_po": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_customer_po` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `po_id` int(11) NOT NULL,\n  `po_date` datetime NOT NULL,\n  `delivery_date` date NOT NULL,\n  `customer_id` int(11) NOT NULL,\n  `contact_person` varchar(255) NOT NULL,\n  `contact_person_phone` varchar(25) NOT NULL,\n  `delivery_address` varchar(255) NOT NULL,\n  `product_id` int(11) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `unit_cost` double NOT NULL,\n  `selling_price` double NOT NULL,\n  `discount` double NOT NULL,\n  `bar_code` varchar(8) NOT NULL,\n  `sku` varchar(6) NOT NULL,\n  `order_quantity` double NOT NULL,\n  `prepared_by` varchar(255) NOT NULL,\n  `acknowledged_by` varchar(255) NOT NULL,\n  `order_status` varchar(255) NOT NULL,\n  `record_status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_in_transactions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_in_transactions` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_id` int(11) NOT NULL,\n  `category_code` varchar(255) NOT NULL,\n  `unit_code` varchar(255) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `product_id` int(11) NOT NULL,\n  `barcode` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `quantity` double NOT NULL,\n  `unit_price` double NOT NULL,\n  `selling_price` double NOT NULL,\n  `discount` double NOT NULL,\n  `amount` double NOT NULL,\n  `bill_to` varchar(100) NOT NULL,\n  `ship_to` varchar(100) NOT NULL,\n  `date_time` datetime NOT NULL,\n  `po_number` int(11) NOT NULL,\n  `ack_no` int(255) NOT NULL,\n  `dr_number` int(11) NOT NULL,\n  `dr_date` date NOT NULL,\n  `consignment` varchar(255) NOT NULL,\n  `business_style` varchar(255) NOT NULL,\n  `phone` varchar(255) NOT NULL,\n  `department` varchar(255) NOT NULL,\n  `memo` varchar(1000) NOT NULL,\n  `prepared_by` varchar(255) NOT NULL,\n  `checked_by` varchar(255) NOT NULL,\n  `approved_by` varchar(255) NOT NULL,\n  `released_by` varchar(255) NOT NULL,\n  `received_by` varchar(255) NOT NULL,\n  `remarks` varchar(255) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_loss_transactions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_loss_transactions` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_id` int(11) NOT NULL,\n  `category_code` varchar(255) NOT NULL,\n  `unit_code` varchar(255) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `product_id` int(11) NOT NULL,\n  `barcode` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `quantity` double NOT NULL,\n  `unit_price` double NOT NULL,\n  `selling_price` double NOT NULL,\n  `discount` double NOT NULL,\n  `amount` double NOT NULL,\n  `bill_to` varchar(100) NOT NULL,\n  `ship_to` varchar(100) NOT NULL,\n  `date_time` datetime NOT NULL,\n  `dr_no` int(255) NOT NULL,\n  `invoice_number` int(11) NOT NULL,\n  `invoice_date` date NOT NULL,\n  `consignment` varchar(255) NOT NULL,\n  `business_style` varchar(255) NOT NULL,\n  `phone` varchar(255) NOT NULL,\n  `department` varchar(255) NOT NULL,\n  `memo` varchar(1000) NOT NULL,\n  `prepared_by` varchar(255) NOT NULL,\n  `checked_by` varchar(255) NOT NULL,\n  `approved_by` varchar(255) NOT NULL,\n  `released_by` varchar(255) NOT NULL,\n  `received_by` varchar(255) NOT NULL,\n  `remarks` varchar(255) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_out_transactions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_out_transactions` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_id` int(11) NOT NULL,\n  `category_code` varchar(255) NOT NULL,\n  `unit_code` varchar(255) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `product_id` int(11) NOT NULL,\n  `barcode` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `quantity` double NOT NULL,\n  `unit_price` double NOT NULL,\n  `selling_price` double NOT NULL,\n  `discount` double NOT NULL,\n  `amount` double NOT NULL,\n  `bill_to` varchar(100) NOT NULL,\n  `ship_to` varchar(100) NOT NULL,\n  `date_time` datetime NOT NULL,\n  `cpo_number` int(11) NOT NULL,\n  `dr_no` int(255) NOT NULL,\n  `invoice_number` int(11) NOT NULL,\n  `invoice_date` date NOT NULL,\n  `consignment` varchar(255) NOT NULL,\n  `business_style` varchar(255) NOT NULL,\n  `phone` varchar(255) NOT NULL,\n  `department` varchar(255) NOT NULL,\n  `memo` varchar(1000) NOT NULL,\n  `prepared_by` varchar(255) NOT NULL,\n  `checked_by` varchar(255) NOT NULL,\n  `approved_by` varchar(255) NOT NULL,\n  `released_by` varchar(255) NOT NULL,\n  `received_by` varchar(255) NOT NULL,\n  `remarks` varchar(255) NOT NULL,\n  `description` varchar(255) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_products_beginningending": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_products_beginningending` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_id` int(11) NOT NULL,\n  `beginning_date` datetime NOT NULL,\n  `ending_date` datetime NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `product_id` varchar(255) NOT NULL,\n  `item_category` varchar(255) NOT NULL,\n  `barcode` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `unit_price` double NOT NULL,\n  `selling_price` double NOT NULL,\n  `beginning_inventory` double NOT NULL,\n  `total_in` double NOT NULL,\n  `item_return` double NOT NULL,\n  `item_repair` double NOT NULL,\n  `total_out` double NOT NULL,\n  `sponsorship` double NOT NULL,\n  `freebies` double NOT NULL,\n  `assorted` double NOT NULL,\n  `portioning` double NOT NULL,\n  `item_usage` double NOT NULL,\n  `sales` double NOT NULL,\n  `item_damage` double NOT NULL,\n  `item_spoilage` double NOT NULL,\n  `item_expired` double NOT NULL,\n  `ending_inventory` double NOT NULL,\n  `actual_count` double NOT NULL,\n  `variance` double NOT NULL,\n  `prepared_by` varchar(255) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_products_masterlist": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_products_masterlist` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `product_id` varchar(255) NOT NULL,\n  `category_code` varchar(255) NOT NULL,\n  `unit_code` varchar(255) NOT NULL,\n  `inventory_type` varchar(255) NOT NULL,\n  `item_category` varchar(255) NOT NULL,\n  `subcategory_item_category` varchar(255) DEFAULT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `item_description` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `item_color` varchar(255) NOT NULL,\n  `item_brand` varchar(255) NOT NULL,\n  `item_variant` varchar(255) NOT NULL,\n  `item_size` varchar(255) NOT NULL,\n  `unit_cost` double NOT NULL,\n  `selling_price` double NOT NULL,\n  `vatable` varchar(255) NOT NULL,\n  `bar_code` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `isDiscountable` varchar(10) DEFAULT 'Yes',\n  `beginning_inventory` double NOT NULL,\n  `actual_count` double NOT NULL,\n  `remaining_count` double NOT NULL,\n  `variance` varchar(255) NOT NULL,\n  `safety_stock` double NOT NULL,\n  `reordering_point` double NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`seq`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_inventory_shifting_records": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_inventory_shifting_records` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` int(11) NOT NULL,\n  `Shift_ID` int(11) NOT NULL,\n  `Opening_User_ID` int(11) NOT NULL,\n  `Opening_DateTime` datetime NOT NULL,\n  `Closing_User_ID` int(11) NOT NULL,\n  `Closing_DateTime` datetime NOT NULL,\n  `Shift_Status` varchar(255) NOT NULL,\n  `Remarks` varchar(255) NOT NULL,\n  `Status` varchar(255) NOT NULL,\n  `Date_Recorded` datetime NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_accountclass": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_accountclass` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` double NOT NULL,\n  `AccountClass_Code` varchar(100) NOT NULL,\n  `AccountClass_Name` varchar(500) NOT NULL,\n  `AccountClass_Notes` varchar(500) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_activity_logs": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_activity_logs` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` int(11) NOT NULL,\n  `activity_date_time` datetime NOT NULL,\n  `user_id` varchar(255) NOT NULL,\n  `user_name` varchar(255) NOT NULL,\n  `type_of_activity` varchar(255) NOT NULL,\n  `activity_performed` varchar(255) NOT NULL,\n  `values_of_data` varchar(255) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_business_category": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_business_category` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Category_Name` varchar(100) NOT NULL,\n  `Category_Description` varchar(100) NOT NULL,\n  `Print_Color1` double NOT NULL,\n  `Print_Color2` double NOT NULL,\n  `Print_Color3` double NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_business_units": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_business_units` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Corp_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `Unit_Name` varchar(500) NOT NULL,\n  `Unit_TIN` varchar(500) NOT NULL,\n  `Unit_Address` varchar(500) NOT NULL,\n  `Business_Type` varchar(255) NOT NULL,\n  `VAT_Registration` varchar(255) NOT NULL,\n  `Region_Name` varchar(100) NOT NULL,\n  `Area_Name` varchar(100) NOT NULL,\n  `Notes` varchar(1000) NOT NULL,\n  `MD` varchar(200) NOT NULL,\n  `GM` varchar(200) NOT NULL,\n  `BP` varchar(500) NOT NULL,\n  `Code_2` varchar(100) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  `Date_Open` date NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_chartofaccounts": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_chartofaccounts` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `GLSL` double NOT NULL,\n  `GL_Account` varchar(1000) NOT NULL,\n  `GL` double NOT NULL,\n  `SL_Account` varchar(1000) NOT NULL,\n  `ExpandedAccounts` varchar(500) NOT NULL,\n  `ExpandedAccountDesc` varchar(500) NOT NULL,\n  `Added_By` varchar(100) NOT NULL,\n  `Added_Date` varchar(100) NOT NULL,\n  `Edited_By` varchar(100) NOT NULL,\n  `Edited_Date` varchar(100) NOT NULL,\n  `Deleted_By` varchar(100) NOT NULL,\n  `Deleted_Date` varchar(100) NOT NULL,\n  `Aging_Type` varchar(100) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_corporations": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_corporations` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Corp_Code` double NOT NULL,\n  `Corp_Name` varchar(1000) NOT NULL,\n  `Corp_Address` varchar(1000) NOT NULL,\n  `Corp_TIN` varchar(100) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_costcenter": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_costcenter` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `CostCenter_Code` varchar(100) NOT NULL,\n  `CostCenter_Name` varchar(500) NOT NULL,\n  `CostCenter_Notes` varchar(500) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_expandedpnlaccounts": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_expandedpnlaccounts` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `ExpandedAccounts` varchar(500) NOT NULL,\n  `ExpandedAccountDesc` varchar(500) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_projects": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_projects` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` double NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `Project_Name` varchar(500) NOT NULL,\n  `Project_Notes` varchar(500) NOT NULL,\n  `Start_Date` date NOT NULL,\n  `End_Date` date NOT NULL,\n  `Duration_Date` date NOT NULL,\n  `Duration_Days` int(11) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_signatories": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_signatories` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` double NOT NULL,\n  `Signatory_Code` int(11) NOT NULL,\n  `Signatory_Name` varchar(500) NOT NULL,\n  `Notes` varchar(255) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_suppliers": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_suppliers` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` double NOT NULL,\n  `Supplier_Code` int(11) NOT NULL,\n  `Supplier_Name` varchar(500) NOT NULL,\n  `Supplier_TIN` varchar(500) NOT NULL,\n  `Supplier_Address` varchar(500) NOT NULL,\n  `Supplier_Notes` varchar(500) NOT NULL,\n  `Supplier_Notes2` varchar(500) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_suppliers_wtax_reference": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_suppliers_wtax_reference` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Supplier_Code` int(11) NOT NULL,\n  `WTax_Reference` varchar(500) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_transaction": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_transaction` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` double NOT NULL,\n  `Transaction_Type` varchar(100) NOT NULL,\n  `Transaction_Reference_No` double NOT NULL,\n  `Supplier_Code` int(11) NOT NULL,\n  `Transaction_Date` date NOT NULL,\n  `GLSL` double NOT NULL,\n  `Debit_Credit` varchar(100) NOT NULL,\n  `Amount` double NOT NULL,\n  `Item_Description` varchar(3000) NOT NULL,\n  `Ref_No` varchar(100) NOT NULL,\n  `ATC_Code` varchar(100) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `CostCenter_Code` varchar(100) NOT NULL,\n  `AccountClass_Code` varchar(100) NOT NULL,\n  `Other_Remarks` varchar(200) NOT NULL,\n  `Status` varchar(200) NOT NULL,\n  `DateTime_Created` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_transaction_logs": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_transaction_logs` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` double NOT NULL,\n  `Register` varchar(100) NOT NULL,\n  `Trans_Date` date NOT NULL,\n  `Reference_No` varchar(500) NOT NULL,\n  `Trans_Type` varchar(500) NOT NULL,\n  `User_ID` int(11) NOT NULL,\n  `Amount` double NOT NULL,\n  `Description` varchar(1000) NOT NULL,\n  `Log_Date` date NOT NULL,\n  `Log_Time` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_users": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_users` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `User_ID` double NOT NULL,\n  `User_Name` varchar(1000) NOT NULL,\n  `User_Password` varchar(100) NOT NULL,\n  `First_Name` varchar(100) NOT NULL,\n  `Middle_Initial` varchar(100) NOT NULL,\n  `Last_Name` varchar(100) NOT NULL,\n  `Gender` varchar(255) NOT NULL,\n  `User_Role` varchar(100) NOT NULL,\n  `Notes` varchar(1000) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  `Remarks` varchar(100) NOT NULL,\n  `preference_theme_style` varchar(255) NOT NULL,\n  `preference_theme_color_1` varchar(255) NOT NULL,\n  `preference_theme_color_2` varchar(255) NOT NULL,\n  `preference_theme_color_3` varchar(255) NOT NULL,\n  `preference_theme_color_4` varchar(255) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_users_credentials_business_units": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_users_credentials_business_units` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `user_id` int(11) NOT NULL,\n  `category_code` varchar(255) NOT NULL,\n  `unit_code` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_users_credentials_system_features": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_users_credentials_system_features` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `user_id` bigint(20) NOT NULL,\n  `system_module` varchar(255) NOT NULL,\n  `category` varchar(255) NOT NULL,\n  `feature_description` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_main_wtax_reference": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_main_wtax_reference` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `ATC` varchar(100) NOT NULL,\n  `Title` varchar(300) NOT NULL,\n  `Description` varchar(500) NOT NULL,\n  `Percentage` varchar(10) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_mode_of_payment": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_mode_of_payment` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `mop_id` varchar(45) NOT NULL,\n  `mop` varchar(45) NOT NULL,\n  `sl_code` varchar(45) NOT NULL,\n  `reference_On_Off` tinyint(1) DEFAULT NULL,\n  `MOP_On_Off` tinyint(1) DEFAULT NULL,\n  PRIMARY KEY (`seq`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_developer_account": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_developer_account` (\n  `singleton_id` tinyint(3) unsigned NOT NULL,\n  `subject_id` int(11) NOT NULL,\n  `username` varchar(255) NOT NULL,\n  `password_hash` varchar(255) NOT NULL,\n  `display_name` varchar(120) NOT NULL,\n  `email` varchar(255) NOT NULL,\n  `is_enabled` tinyint(1) NOT NULL DEFAULT 0,\n  `credential_version` int(10) unsigned NOT NULL DEFAULT 1,\n  `created_at` datetime NOT NULL DEFAULT current_timestamp(),\n  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`singleton_id`),\n  UNIQUE KEY `uq_tbl_pos_developer_account_subject` (`subject_id`),\n  UNIQUE KEY `uq_tbl_pos_developer_account_username` (`username`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_discount_type_sales_type": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_discount_type_sales_type` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `discount_type_id` int(11) NOT NULL,\n  `sales_type_id` varchar(50) NOT NULL,\n  `is_active` tinyint(1) NOT NULL DEFAULT 0,\n  `percent_value` decimal(8,2) DEFAULT NULL,\n  `usertracker` varchar(100) DEFAULT NULL,\n  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uniq_discount_sales_type` (`discount_type_id`,`sales_type_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_document_counters": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_document_counters` (\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` varchar(100) NOT NULL,\n  `next_billing_no` bigint(20) NOT NULL DEFAULT 3000000001,\n  `next_invoice_no` bigint(20) NOT NULL DEFAULT 4000000001,\n  `next_transaction_id` bigint(20) NOT NULL DEFAULT 1000000001,\n  `next_order_slip_no` bigint(20) NOT NULL DEFAULT 2000000001,\n  `next_refund_id` varchar(50) DEFAULT NULL,\n  `next_void_id` varchar(50) DEFAULT NULL,\n  PRIMARY KEY (`Category_Code`,`Unit_Code`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_ledger": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_ledger` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `entry_type` enum('IN','OUT') NOT NULL,\n  `category` varchar(100) DEFAULT 'General',\n  `description` varchar(255) NOT NULL,\n  `remarks` text DEFAULT NULL,\n  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,\n  `recorded_by` varchar(100) DEFAULT 'Admin',\n  `entry_date` date DEFAULT curdate(),\n  `entry_time` time DEFAULT curtime(),\n  `status` enum('active','inactive') DEFAULT 'active',\n  `void_reason` varchar(255) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_list_of_other_charges": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_list_of_other_charges` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `category` varchar(255) NOT NULL,\n  `particulars` varchar(255) NOT NULL,\n  `amount` decimal(10,2) NOT NULL DEFAULT 0.00,\n  `rate_type` varchar(20) NOT NULL DEFAULT 'Percentage',\n  `is_enabled` tinyint(1) NOT NULL DEFAULT 0,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_loyalty_discounts": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_loyalty_discounts` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_id` varchar(50) NOT NULL,\n  `Category_Code` varchar(255) DEFAULT NULL,\n  `Unit_Code` varchar(255) DEFAULT NULL,\n  `Project_Code` varchar(255) DEFAULT NULL,\n  `transaction_date` varchar(50) DEFAULT NULL,\n  `loyalty_member_id` int(11) NOT NULL,\n  `customer_name` varchar(150) DEFAULT NULL,\n  `phone_number` varchar(20) DEFAULT NULL,\n  `points_redeemed` int(11) NOT NULL DEFAULT 0,\n  `points_earned` decimal(10,2) NOT NULL DEFAULT 0.00,\n  `discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,\n  `status` varchar(20) NOT NULL DEFAULT 'Active',\n  `usertracker` varchar(100) DEFAULT NULL,\n  `created_at` datetime NOT NULL DEFAULT current_timestamp(),\n  PRIMARY KEY (`id`),\n  KEY `idx_loyalty_discounts_txn` (`transaction_id`,`Category_Code`,`Unit_Code`),\n  KEY `idx_loyalty_discounts_member` (`loyalty_member_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_permissions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_permissions` (\n  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `permission_group` varchar(60) NOT NULL,\n  `permission_key` varchar(80) NOT NULL,\n  `permission_name` varchar(120) NOT NULL,\n  `description` varchar(255) DEFAULT NULL,\n  `is_locked` tinyint(1) NOT NULL DEFAULT 0,\n  `is_developer_only` tinyint(1) NOT NULL DEFAULT 0,\n  `is_active` tinyint(1) NOT NULL DEFAULT 1,\n  `sort_order` int(11) NOT NULL DEFAULT 0,\n  `created_at` datetime NOT NULL DEFAULT current_timestamp(),\n  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uq_tbl_pos_permissions_key` (`permission_group`,`permission_key`),\n  KEY `idx_tbl_pos_permissions_active` (`is_active`),\n  KEY `idx_tbl_pos_permissions_group` (`permission_group`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_product_groups": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_product_groups` (\n  `build_code` varchar(64) NOT NULL,\n  `scope_key` varchar(64) NOT NULL DEFAULT '',\n  `enabled` tinyint(4) NOT NULL DEFAULT 0,\n  `group_name` varchar(100) NOT NULL DEFAULT 'Products',\n  `size_name` varchar(64) NOT NULL DEFAULT '',\n  `variant_name` varchar(100) NOT NULL DEFAULT '',\n  `allow_half` tinyint(4) NOT NULL DEFAULT 0,\n  `allow_half_and_half` tinyint(4) NOT NULL DEFAULT 0,\n  `active_variant` varchar(266) GENERATED ALWAYS AS (case when `enabled` = 1 then concat(trim(`group_name`),convert(char(31) using utf8mb4),trim(`size_name`),convert(char(31) using utf8mb4),trim(`variant_name`)) else NULL end) STORED,\n  `revision` bigint(20) unsigned NOT NULL DEFAULT 1,\n  `usertracker` varchar(64) DEFAULT NULL,\n  `createdtime` datetime NOT NULL DEFAULT current_timestamp(),\n  `updatedtime` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`build_code`),\n  UNIQUE KEY `uq_product_group_variant` (`scope_key`,`active_variant`),\n  KEY `idx_product_group` (`enabled`,`group_name`,`size_name`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_product_group_aliases": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_product_group_aliases` (\n  `source_build_code` varchar(64) NOT NULL,\n  `canonical_build_code` varchar(64) NOT NULL,\n  `size_id` varchar(64) NOT NULL DEFAULT '',\n  `scope_key` varchar(64) NOT NULL DEFAULT '',\n  `enabled` tinyint(4) NOT NULL DEFAULT 1,\n  `revision` bigint(20) unsigned NOT NULL DEFAULT 1,\n  `usertracker` varchar(64) DEFAULT NULL,\n  `createdtime` datetime NOT NULL DEFAULT current_timestamp(),\n  `updatedtime` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`source_build_code`),\n  KEY `idx_product_group_alias_target` (`canonical_build_code`,`enabled`),\n  KEY `idx_product_group_alias_size` (`size_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_product_group_selections": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_product_group_selections` (\n  `pos_detail_id` bigint(20) unsigned NOT NULL,\n  `transaction_id` varchar(64) NOT NULL,\n  `category_code` varchar(64) NOT NULL,\n  `unit_code` varchar(64) NOT NULL,\n  `selection_id` varchar(64) NOT NULL,\n  `group_selection_json` longtext NOT NULL,\n  `line_label` varchar(600) NOT NULL,\n  `createdtime` datetime NOT NULL DEFAULT current_timestamp(),\n  PRIMARY KEY (`pos_detail_id`),\n  KEY `idx_pos_group_transaction` (`transaction_id`,`category_code`,`unit_code`,`selection_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_product_group_sizes": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_product_group_sizes` (\n  `size_id` varchar(64) NOT NULL,\n  `build_code` varchar(64) NOT NULL,\n  `size_name` varchar(64) NOT NULL,\n  `enabled` tinyint(4) NOT NULL DEFAULT 1,\n  `recipe_configured` tinyint(4) NOT NULL DEFAULT 0,\n  `sort_order` int(11) NOT NULL DEFAULT 0,\n  PRIMARY KEY (`size_id`),\n  UNIQUE KEY `uq_product_group_size` (`build_code`,`size_name`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_product_group_size_components": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_product_group_size_components` (\n  `size_id` varchar(64) NOT NULL,\n  `component_code` varchar(64) NOT NULL,\n  `component_class` varchar(2) NOT NULL,\n  `qty` decimal(18,6) NOT NULL,\n  `description` varchar(255) NOT NULL DEFAULT '',\n  `uom` varchar(32) NOT NULL DEFAULT 'PC',\n  `uomval` decimal(18,6) NOT NULL DEFAULT 1.000000,\n  `category` varchar(100) NOT NULL DEFAULT '',\n  `cost_per_uom` decimal(18,6) NOT NULL DEFAULT 0.000000,\n  PRIMARY KEY (`size_id`,`component_code`,`component_class`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_product_group_size_prices": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_product_group_size_prices` (\n  `size_id` varchar(64) NOT NULL,\n  `pricing_category` varchar(64) NOT NULL,\n  `srp` decimal(18,4) NOT NULL,\n  `cost_per_uom` decimal(18,6) NOT NULL DEFAULT 0.000000,\n  PRIMARY KEY (`size_id`,`pricing_category`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_qr_hosts": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_qr_hosts` (\n  `category_code` varchar(100) NOT NULL,\n  `unit_code` varchar(100) NOT NULL,\n  `host_token` char(64) NOT NULL,\n  `created_at` datetime NOT NULL,\n  PRIMARY KEY (`category_code`,`unit_code`),\n  UNIQUE KEY `uq_qr_host_token` (`host_token`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_qr_orders": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_qr_orders` (\n  `order_id` char(36) NOT NULL,\n  `category_code` varchar(100) NOT NULL,\n  `unit_code` varchar(100) NOT NULL,\n  `request_id` char(36) NOT NULL,\n  `continuation_order_id` char(36) DEFAULT NULL,\n  `request_hash` char(64) NOT NULL,\n  `tracking_token` char(64) NOT NULL,\n  `customer_name` varchar(120) DEFAULT NULL,\n  `customer_head_count` smallint(5) unsigned NOT NULL DEFAULT 1,\n  `table_number` varchar(100) DEFAULT NULL,\n  `order_type` varchar(30) NOT NULL,\n  `notes` varchar(1000) DEFAULT NULL,\n  `subtotal_amount` decimal(14,2) NOT NULL,\n  `service_charge_amount` decimal(14,2) NOT NULL DEFAULT 0.00,\n  `total_amount` decimal(14,2) NOT NULL,\n  `status` enum('pending','accepted','rejected') NOT NULL DEFAULT 'pending',\n  `transaction_id` bigint(20) unsigned DEFAULT NULL,\n  `order_slip_no` bigint(20) unsigned DEFAULT NULL,\n  `terminal_number` varchar(30) DEFAULT NULL,\n  `processed_by` varchar(100) DEFAULT NULL,\n  `rejection_reason` varchar(255) DEFAULT NULL,\n  `created_at` datetime NOT NULL,\n  `processed_at` datetime DEFAULT NULL,\n  PRIMARY KEY (`order_id`),\n  UNIQUE KEY `uq_qr_request` (`category_code`,`unit_code`,`request_id`),\n  KEY `ix_qr_pending` (`category_code`,`unit_code`,`status`,`created_at`),\n  KEY `ix_qr_transaction` (`category_code`,`unit_code`,`transaction_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_qr_order_items": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_qr_order_items` (\n  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,\n  `order_id` char(36) NOT NULL,\n  `product_id` varchar(100) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `item_category` varchar(255) NOT NULL,\n  `sku` varchar(100) DEFAULT NULL,\n  `quantity` smallint(5) unsigned NOT NULL,\n  `unit_cost` decimal(14,4) NOT NULL,\n  `selling_price` decimal(14,4) NOT NULL,\n  `vatable` varchar(20) NOT NULL,\n  `is_discountable` varchar(20) NOT NULL,\n  `item_instruction` varchar(500) DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  KEY `ix_qr_item_order` (`order_id`),\n  CONSTRAINT `fk_qr_item_order` FOREIGN KEY (`order_id`) REFERENCES `tbl_pos_qr_orders` (`order_id`) ON DELETE CASCADE\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [
+        "tbl_pos_qr_orders"
+      ],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_roles": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_roles` (\n  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `role_key` varchar(80) NOT NULL,\n  `role_value` varchar(64) NOT NULL,\n  `role_name` varchar(100) NOT NULL,\n  `role_tokens_json` text DEFAULT NULL,\n  `is_system` tinyint(1) NOT NULL DEFAULT 0,\n  `is_active` tinyint(1) NOT NULL DEFAULT 1,\n  `sort_order` int(11) NOT NULL DEFAULT 0,\n  `created_by` varchar(80) DEFAULT NULL,\n  `created_at` datetime NOT NULL DEFAULT current_timestamp(),\n  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uq_tbl_pos_roles_role_key` (`role_key`),\n  UNIQUE KEY `uq_tbl_pos_roles_role_value` (`role_value`),\n  KEY `idx_tbl_pos_roles_active` (`is_active`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_role_permissions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_role_permissions` (\n  `role_id` int(10) unsigned NOT NULL,\n  `permission_id` int(10) unsigned NOT NULL,\n  `can_access` tinyint(1) NOT NULL DEFAULT 0,\n  `created_at` datetime NOT NULL DEFAULT current_timestamp(),\n  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`role_id`,`permission_id`),\n  KEY `idx_tbl_pos_role_permissions_permission` (`permission_id`),\n  CONSTRAINT `fk_tbl_pos_role_permissions_permission` FOREIGN KEY (`permission_id`) REFERENCES `tbl_pos_permissions` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,\n  CONSTRAINT `fk_tbl_pos_role_permissions_role` FOREIGN KEY (`role_id`) REFERENCES `tbl_pos_roles` (`id`) ON DELETE CASCADE ON UPDATE CASCADE\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [
+        "tbl_pos_permissions",
+        "tbl_pos_roles"
+      ],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_settings": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_settings` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `category` varchar(255) NOT NULL,\n  `description` varchar(255) NOT NULL,\n  `value` varchar(255) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_shifting_records": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_shifting_records` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `Shift_ID` int(11) NOT NULL,\n  `terminal_number` int(11) NOT NULL,\n  `Opening_User_ID` int(11) NOT NULL,\n  `Opening_DateTime` datetime NOT NULL,\n  `Opening_Cash_Count` double NOT NULL,\n  `Closing_User_ID` int(11) NOT NULL,\n  `Closing_DateTime` datetime NOT NULL,\n  `Closing_Cash_Count` double NOT NULL,\n  `Beg_OR` double NOT NULL,\n  `End_OR` double NOT NULL,\n  `Beg_VoidNo` double NOT NULL,\n  `End_VoidNo` double NOT NULL,\n  `Beg_RefundNo` double NOT NULL,\n  `End_RefundNo` double NOT NULL,\n  `Z_Counter_No` double NOT NULL,\n  `Grand_Accum_Sales` double NOT NULL,\n  `Shift_Status` varchar(255) NOT NULL,\n  `Remarks` varchar(255) NOT NULL,\n  `Status` varchar(255) NOT NULL,\n  `Date_Recorded` datetime NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_tables": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_tables` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `category_code` varchar(255) NOT NULL,\n  `unit_code` varchar(255) NOT NULL,\n  `table_name` varchar(255) NOT NULL,\n  `transaction_reference` bigint(20) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_table_rooms": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_table_rooms` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `category_code` varchar(100) NOT NULL,\n  `unit_code` varchar(100) NOT NULL,\n  `room_key` varchar(120) NOT NULL,\n  `room_name` varchar(160) NOT NULL,\n  `tables_json` longtext DEFAULT NULL,\n  `sort_order` int(11) NOT NULL DEFAULT 0,\n  `is_active` tinyint(1) NOT NULL DEFAULT 1,\n  `date_recorded` datetime NOT NULL DEFAULT current_timestamp(),\n  `date_updated` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`ID`),\n  UNIQUE KEY `uq_pos_table_rooms_scope` (`category_code`,`unit_code`,`room_key`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_terminal_config": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_terminal_config` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `categoryCode` varchar(150) NOT NULL,\n  `unitCode` varchar(150) NOT NULL,\n  `businessUnitName` varchar(255) NOT NULL,\n  `terminalNumber` varchar(50) NOT NULL,\n  `corpName` varchar(255) NOT NULL,\n  `machineNumber` varchar(100) NOT NULL,\n  `serialNumber` varchar(100) NOT NULL,\n  `ptuNumber` varchar(100) NOT NULL,\n  `ptuDateIssued` varchar(50) NOT NULL,\n  `status` varchar(20) NOT NULL DEFAULT 'Active',\n  `created_at` timestamp NULL DEFAULT current_timestamp(),\n  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`id`),\n  KEY `idx_unit_terminal` (`unitCode`,`terminalNumber`),\n  KEY `idx_status` (`status`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_transactions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_transactions` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `transaction_id` double NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `transaction_type` varchar(255) NOT NULL,\n  `transaction_date` date NOT NULL,\n  `transaction_time` varchar(255) NOT NULL,\n  `terminal_number` int(11) NOT NULL,\n  `purchase_order_no` double NOT NULL,\n  `order_slip_no` double NOT NULL,\n  `billing_no` double NOT NULL,\n  `invoice_no` double NOT NULL,\n  `table_number` varchar(255) NOT NULL,\n  `order_type` varchar(255) NOT NULL,\n  `customer_exclusive_id` varchar(50) DEFAULT NULL,\n  `customer_head_count` int(11) NOT NULL,\n  `customer_count_for_discount` int(11) NOT NULL,\n  `discount_type` varchar(255) NOT NULL,\n  `TotalSales` double NOT NULL,\n  `Discount` double NOT NULL,\n  `OtherCharges` double NOT NULL,\n  `TotalAmountDue` double NOT NULL,\n  `VATableSales` double NOT NULL,\n  `VATableSales_VAT` double NOT NULL,\n  `VATExemptSales` double NOT NULL,\n  `VATExemptSales_VAT` double NOT NULL,\n  `VATZeroRatedSales` double NOT NULL,\n  `payment_amount` double NOT NULL,\n  `payment_method` varchar(255) NOT NULL,\n  `change_amount` double NOT NULL,\n  `short_over` double NOT NULL,\n  `special_instructions` mediumtext NOT NULL,\n  `cashier` varchar(255) NOT NULL,\n  `remarks` varchar(255) NOT NULL,\n  `order_status` varchar(255) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  `void_id` double NOT NULL,\n  `void_remarks` varchar(1000) NOT NULL,\n  `void_date` datetime NOT NULL,\n  `refund_id` double NOT NULL,\n  `refund_remarks` varchar(1000) NOT NULL,\n  `refund_date` datetime NOT NULL,\n  `date_recorded` datetime NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_transactions_customers": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_transactions_customers` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `transaction_id` double NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `transaction_date` date NOT NULL DEFAULT '1990-01-01',\n  `customer_id` int(11) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_transactions_detailed": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_transactions_detailed` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `transaction_id` double NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `transaction_date` date NOT NULL,\n  `product_id` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `sales_quantity` double NOT NULL,\n  `landing_cost` double NOT NULL,\n  `unit_cost` double NOT NULL,\n  `selling_price` double NOT NULL,\n  `vatable` varchar(255) NOT NULL,\n  `isDiscountable` varchar(10) DEFAULT 'Yes',\n  `order_status` varchar(100) NOT NULL,\n  `item_instruction` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_transactions_discounts": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_transactions_discounts` (\n  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `transaction_id` bigint(20) unsigned NOT NULL,\n  `customer_id` varchar(255) DEFAULT NULL,\n  `discount_type` varchar(50) NOT NULL,\n  `discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,\n  `vat_exemption` decimal(10,2) NOT NULL DEFAULT 0.00,\n  `customer_name` varchar(255) DEFAULT NULL,\n  `date_of_birth` date DEFAULT NULL,\n  `gender` enum('M','F') DEFAULT NULL,\n  `tin` varchar(20) DEFAULT NULL,\n  `contact_no` varchar(20) DEFAULT NULL,\n  `status` enum('Active','Inactive') NOT NULL DEFAULT 'Active',\n  `usertracker` varchar(255) NOT NULL,\n  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),\n  PRIMARY KEY (`id`),\n  KEY `idx_transaction_id` (`transaction_id`),\n  KEY `idx_customer_id` (`customer_id`),\n  KEY `idx_discount_type` (`discount_type`),\n  KEY `idx_status` (`status`),\n  KEY `idx_usertracker` (`usertracker`),\n  KEY `idx_created_at` (`created_at`),\n  KEY `idx_transaction_customer` (`transaction_id`,`customer_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_transactions_discounts_per_product": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_transactions_discounts_per_product` (\n  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,\n  `transaction_id` varchar(50) NOT NULL,\n  `transaction_date` date NOT NULL,\n  `category_code` varchar(50) DEFAULT NULL,\n  `unit_code` varchar(50) DEFAULT NULL,\n  `product_id` int(11) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `customer_id` int(11) DEFAULT NULL,\n  `discount_type` varchar(50) NOT NULL,\n  `discount_sharing` enum('SHARED','SOLO') DEFAULT 'SHARED',\n  `total_customers` int(11) DEFAULT 1,\n  `qualified_customers` int(11) DEFAULT 1,\n  `vat_exempt_amount` decimal(10,2) DEFAULT 0.00,\n  `discount_amount` decimal(10,2) DEFAULT 0.00,\n  `status` varchar(20) DEFAULT 'ACTIVE',\n  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),\n  PRIMARY KEY (`id`),\n  KEY `idx_transaction` (`transaction_id`),\n  KEY `idx_date` (`transaction_date`),\n  KEY `idx_product` (`product_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_transactions_other_charges": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_transactions_other_charges` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `transaction_id` double NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `transaction_date` date DEFAULT '1990-01-01',\n  `particulars` varchar(255) NOT NULL,\n  `amount` double NOT NULL,\n  `reference` varchar(255) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_transactions_payments": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_transactions_payments` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `transaction_id` double NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `Project_Code` varchar(100) NOT NULL,\n  `transaction_date` date DEFAULT '1990-01-01',\n  `payment_method` varchar(255) NOT NULL,\n  `payment_amount` double NOT NULL,\n  `payment_reference` varchar(255) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pos_zreading_archive_log": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_zreading_archive_log` (\n  `id` bigint(20) unsigned NOT NULL,\n  `shift_ref_id` int(11) NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` varchar(255) NOT NULL,\n  `Shift_ID` int(11) NOT NULL,\n  `terminal_number` int(11) NOT NULL,\n  `Opening_DateTime` datetime NOT NULL,\n  `triggered_by_user_id` varchar(100) DEFAULT NULL,\n  `run_started_at` datetime NOT NULL,\n  `run_finished_at` datetime DEFAULT NULL,\n  `status` enum('Running','Success','Failed') NOT NULL DEFAULT 'Running',\n  `transactions_replicated` int(11) NOT NULL DEFAULT 0,\n  `detailed_replicated` int(11) NOT NULL DEFAULT 0,\n  `customers_replicated` int(11) NOT NULL DEFAULT 0,\n  `discounts_replicated` int(11) NOT NULL DEFAULT 0,\n  `discounts_per_product_replicated` int(11) NOT NULL DEFAULT 0,\n  `other_charges_replicated` int(11) NOT NULL DEFAULT 0,\n  `payments_replicated` int(11) NOT NULL DEFAULT 0,\n  `total_discount_recorded` decimal(14,2) DEFAULT NULL,\n  `total_discount_expected_20pct` decimal(14,2) DEFAULT NULL,\n  `discount_mismatch_count` int(11) NOT NULL DEFAULT 0,\n  `error_message` text DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  KEY `idx_shift_ref` (`Unit_Code`,`Shift_ID`,`terminal_number`,`Opening_DateTime`),\n  KEY `idx_shift_ref_id` (`shift_ref_id`),\n  KEY `idx_status` (`status`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pricing_by_sales_type": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pricing_by_sales_type` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `busunitcode` varchar(45) NOT NULL,\n  `sales_type_id` varchar(45) NOT NULL,\n  `pricing_category` varchar(45) NOT NULL,\n  `deletestatus` varchar(45) NOT NULL,\n  `usertracker` varchar(45) NOT NULL,\n  `createdtime` datetime NOT NULL,\n  PRIMARY KEY (`seq`),\n  UNIQUE KEY `seq_UNIQUE` (`seq`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_pricing_details": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pricing_details` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `pricing_code` varchar(45) NOT NULL,\n  `inv_code` varchar(45) NOT NULL,\n  `cost_per_uom` double DEFAULT NULL,\n  `srp` double NOT NULL,\n  `deletestatus` varchar(45) NOT NULL,\n  `usertracker` varchar(45) NOT NULL,\n  `createdtime` datetime NOT NULL,\n  PRIMARY KEY (`seq`),\n  UNIQUE KEY `seq_UNIQUE` (`seq`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_printer_size": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_printer_size` (\n  `seq` int(11) NOT NULL AUTO_INCREMENT,\n  `printer_size` varchar(25) NOT NULL,\n  `status` varchar(25) NOT NULL,\n  PRIMARY KEY (`seq`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_purchase_order_transactions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_purchase_order_transactions` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_id` int(11) NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` int(11) NOT NULL,\n  `Project_Code` varchar(255) NOT NULL,\n  `product_id` int(11) NOT NULL,\n  `barcode` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `quantity` double NOT NULL,\n  `unit_price` double NOT NULL,\n  `discount` double NOT NULL,\n  `amount` double NOT NULL,\n  `bill_to` varchar(255) NOT NULL,\n  `ship_to` varchar(255) NOT NULL,\n  `po_date` datetime NOT NULL,\n  `po_no` int(11) NOT NULL,\n  `pr_no` int(11) NOT NULL,\n  `pr_date` date NOT NULL,\n  `consignment` varchar(255) NOT NULL,\n  `business_style` varchar(255) NOT NULL,\n  `phone` varchar(255) NOT NULL,\n  `department` varchar(255) NOT NULL,\n  `memo` varchar(255) NOT NULL,\n  `prepared_by` varchar(255) NOT NULL,\n  `checked_by` varchar(255) NOT NULL,\n  `approved_by` varchar(255) NOT NULL,\n  `acknowledged_by` varchar(255) NOT NULL,\n  `remarks` varchar(255) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_purchase_request_transactions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_purchase_request_transactions` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_id` int(11) NOT NULL,\n  `Category_Code` varchar(255) NOT NULL,\n  `Unit_Code` int(11) NOT NULL,\n  `Project_Code` varchar(255) NOT NULL,\n  `product_id` int(11) NOT NULL,\n  `barcode` varchar(255) NOT NULL,\n  `sku` varchar(255) NOT NULL,\n  `item_name` varchar(255) NOT NULL,\n  `unit_of_measure` varchar(255) NOT NULL,\n  `quantity` double NOT NULL,\n  `unit_price` double NOT NULL,\n  `discount` double NOT NULL,\n  `amount` double NOT NULL,\n  `bill_to` varchar(255) NOT NULL,\n  `ship_to` varchar(255) NOT NULL,\n  `pr_date` datetime NOT NULL,\n  `pr_no` int(11) NOT NULL,\n  `consignment` varchar(255) NOT NULL,\n  `business_style` varchar(255) NOT NULL,\n  `phone` varchar(255) NOT NULL,\n  `department` varchar(255) NOT NULL,\n  `memo` varchar(255) NOT NULL,\n  `prepared_by` varchar(255) NOT NULL,\n  `checked_by` varchar(255) NOT NULL,\n  `approved_by` varchar(255) NOT NULL,\n  `acknowledged_by` varchar(255) NOT NULL,\n  `remarks` varchar(255) NOT NULL,\n  `status` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_refresh_token": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_refresh_token` (\n  `token_hash` varchar(64) NOT NULL,\n  `expires_at` int(10) unsigned NOT NULL,\n  PRIMARY KEY (`token_hash`),\n  KEY `expires_at` (`expires_at`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_sales_type": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_sales_type` (\n  `seq` int(11) NOT NULL,\n  `sales_type_id` varchar(255) NOT NULL,\n  `description` varchar(45) NOT NULL,\n  `deletestatus` varchar(45) NOT NULL,\n  `createdtime` datetime NOT NULL,\n  PRIMARY KEY (`seq`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_settings_defaults": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_settings_defaults` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `Category_Code` varchar(100) NOT NULL,\n  `Unit_Code` double NOT NULL,\n  `Setup_Code` int(11) NOT NULL,\n  `Transaction_Type` varchar(100) NOT NULL,\n  `Default_Supplier_Code` double NOT NULL,\n  `Default_Project_Code` varchar(100) NOT NULL,\n  `Default_Cost_Center_Code` varchar(100) NOT NULL,\n  `Default_Account_Class_Code` varchar(100) NOT NULL,\n  `Wtax_1` double NOT NULL,\n  `Wtax_2` double NOT NULL,\n  `Wtax_5` double NOT NULL,\n  `Wtax_10` double NOT NULL,\n  `Wtax_15` double NOT NULL,\n  `Wtax_20` double NOT NULL,\n  `Default_CIB` double NOT NULL,\n  `Default_VatInput` double NOT NULL,\n  `Default_Signatory_01` varchar(200) NOT NULL,\n  `Default_Signatory_02` varchar(100) NOT NULL,\n  `Default_Signatory_03` varchar(200) NOT NULL,\n  `Default_Signatory_04` varchar(200) NOT NULL,\n  `Approver_1` int(11) NOT NULL,\n  `Approver_2` int(11) NOT NULL,\n  `Approver_3` int(11) NOT NULL,\n  `Status` varchar(100) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_settings_list_of_system_features": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_settings_list_of_system_features` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `system_order` int(11) NOT NULL,\n  `system_module` varchar(255) NOT NULL,\n  `category_order` int(11) NOT NULL,\n  `category` varchar(255) NOT NULL,\n  `feature_order` int(11) NOT NULL,\n  `feature_description` varchar(255) NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_settings_system_modules": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_settings_system_modules` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `system_module` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_settings_system_modules_matrix": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_settings_system_modules_matrix` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `system_module` varchar(255) NOT NULL,\n  `system_order` int(11) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_settings_transaction_types": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_settings_transaction_types` (\n  `AutoNum` int(11) NOT NULL AUTO_INCREMENT,\n  `transaction_type` varchar(255) NOT NULL,\n  `transaction_type_description` varchar(255) NOT NULL,\n  PRIMARY KEY (`AutoNum`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_settings_validity": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_settings_validity` (\n  `ID` double NOT NULL AUTO_INCREMENT,\n  `EX_Date` date NOT NULL,\n  PRIMARY KEY (`ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_sync_queue": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_sync_queue` (\n  `sync_id` int(11) NOT NULL AUTO_INCREMENT,\n  `pricing_code` varchar(50) DEFAULT NULL,\n  `inv_code` varchar(50) DEFAULT NULL,\n  `cost_per_uom` decimal(10,2) DEFAULT NULL,\n  `srp` decimal(10,2) DEFAULT NULL,\n  `deletestatus` varchar(100) DEFAULT NULL,\n  `usertracker` varchar(255) DEFAULT NULL,\n  `createdtime` datetime DEFAULT current_timestamp(),\n  `sync_status` enum('Pending','Completed','Failed') DEFAULT 'Pending',\n  PRIMARY KEY (`sync_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_system_settings_backup_db": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_system_settings_backup_db` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `setting_key` varchar(100) NOT NULL,\n  `setting_value` varchar(255) NOT NULL,\n  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `setting_key` (`setting_key`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_theme_settings": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_theme_settings` (\n  `ID` int(11) NOT NULL AUTO_INCREMENT,\n  `Setting_Key` varchar(100) NOT NULL DEFAULT 'default',\n  `Theme_Name` varchar(120) NOT NULL DEFAULT 'default',\n  `Light_Primary` varchar(20) DEFAULT '#38bdf8',\n  `Light_Secondary` varchar(20) DEFAULT '#0ea5e9',\n  `Light_Background` varchar(20) DEFAULT '#f8fafc',\n  `Light_Surface` varchar(20) DEFAULT '#ffffff',\n  `Light_Text` varchar(20) DEFAULT '#0f172a',\n  `Dark_Primary` varchar(20) DEFAULT '#2563eb',\n  `Dark_Secondary` varchar(20) DEFAULT '#1d4ed8',\n  `Dark_Background` varchar(20) DEFAULT '#0f172a',\n  `Dark_Surface` varchar(20) DEFAULT '#111827',\n  `Dark_Text` varchar(20) DEFAULT '#ffffff',\n  `Logo_Url` text DEFAULT NULL,\n  `Login_Background_Url` text DEFAULT NULL,\n  `Dashboard_Background_Url` text DEFAULT NULL,\n  `Status` varchar(30) NOT NULL DEFAULT 'Active',\n  `Created_At` datetime NOT NULL DEFAULT current_timestamp(),\n  `Updated_At` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),\n  PRIMARY KEY (`ID`),\n  UNIQUE KEY `uq_tbl_theme_settings_setting_key` (`Setting_Key`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_users_global_assignment": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_users_global_assignment` (\n  `uuid` varchar(255) NOT NULL,\n  `email` varchar(255) NOT NULL,\n  `classification` varchar(45) NOT NULL,\n  `password` varchar(255) NOT NULL,\n  `firstname` varchar(45) NOT NULL,\n  `middlename` varchar(45) DEFAULT NULL,\n  `lastname` varchar(45) NOT NULL,\n  `company` varchar(45) NOT NULL,\n  `department` varchar(45) NOT NULL,\n  `contactnumber` varchar(45) NOT NULL,\n  `status` varchar(45) NOT NULL,\n  `verified` varchar(45) NOT NULL,\n  `passlock` int(11) NOT NULL,\n  `otp` int(11) NOT NULL,\n  `otplock` int(11) NOT NULL,\n  `usertracker` varchar(255) NOT NULL,\n  `deletestatus` varchar(45) NOT NULL,\n  `createtime` datetime NOT NULL,\n  PRIMARY KEY (`uuid`),\n  UNIQUE KEY `uuid_UNIQUE` (`uuid`),\n  UNIQUE KEY `email_UNIQUE` (`email`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "tbl_user_roles": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_user_roles` (\n  `uuid` varchar(255) NOT NULL,\n  `userid` varchar(255) NOT NULL,\n  `roleclass` varchar(50) NOT NULL,\n  `rolename` varchar(120) NOT NULL,\n  `role_description` varchar(255) NOT NULL,\n  `deletestatus` varchar(20) NOT NULL,\n  `usertracker` varchar(255) NOT NULL,\n  `createtime` datetime NOT NULL,\n  `payment_amount` decimal(12,2) DEFAULT NULL,\n  `payment_reference` varchar(120) DEFAULT NULL,\n  `payment_mode` varchar(50) DEFAULT NULL,\n  PRIMARY KEY (`uuid`),\n  UNIQUE KEY `uuid_UNIQUE` (`uuid`),\n  UNIQUE KEY `uq_user_roles_userid_roleclass_rolename_deletestatus` (`userid`,`roleclass`,`rolename`,`deletestatus`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-13_grumpy_primary_schema.sql"
+    },
+    "pos_settings": {
+      "sql": "CREATE TABLE IF NOT EXISTS `pos_settings` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `setting_key` varchar(100) NOT NULL,\n  `setting_value` text NULL,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uniq_pos_settings_setting_key` (`setting_key`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-06-28_pos_settings_layout_mode.sql"
+    },
+    "tbl_pos_user_permissions": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_user_permissions` (\n  `id` INT NOT NULL AUTO_INCREMENT,\n  `user_uuid` VARCHAR(64) NOT NULL,\n  `permission_key` VARCHAR(64) NOT NULL,\n  `enabled` TINYINT(1) NOT NULL DEFAULT 0,\n  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uniq_user_permission` (`user_uuid`, `permission_key`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-07-23_tbl_pos_user_permissions.sql"
+    },
+    "tbl_pos_table_layout": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_table_layout` (\n    `ID` INT NOT NULL AUTO_INCREMENT,\n    `category_code` VARCHAR(100) NOT NULL,\n    `unit_code` VARCHAR(100) NOT NULL,\n    `layout_key` VARCHAR(100) NOT NULL DEFAULT 'ordering',\n    `positions_json` LONGTEXT NULL,\n    `groups_json` LONGTEXT NULL,\n    `date_recorded` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    `date_updated` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n    PRIMARY KEY (`ID`),\n    UNIQUE KEY `uq_pos_table_layout_scope` (`category_code`, `unit_code`, `layout_key`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-16_pos_table_layout.sql"
+    },
+    "tbl_pos_printers": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_printers` (\n  `seq` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n  `printer_name` VARCHAR(255) NOT NULL,\n  `printer_type` VARCHAR(100) NOT NULL,\n  `doc_type` VARCHAR(100) NOT NULL,\n  `sequence_order` INT NOT NULL DEFAULT 1,\n  `category_code` VARCHAR(100) NULL,\n  `unit_code` VARCHAR(100) NULL,\n  `terminal_number` VARCHAR(30) NULL,\n  `usertracker` VARCHAR(100) NULL,\n  `deletestatus` VARCHAR(20) NOT NULL DEFAULT 'Active',\n  PRIMARY KEY (`seq`),\n  KEY `idx_pos_printers_active_order` (`deletestatus`, `sequence_order`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-16_pos_optional_api_tables.sql"
+    },
+    "tbl_toggle_kiosks_type": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_toggle_kiosks_type` (\n  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n  `qr_item_printing` TINYINT(1) NOT NULL DEFAULT 0,\n  `qr_reader` TINYINT(1) NOT NULL DEFAULT 0,\n  `payment_syncing` TINYINT(1) NOT NULL DEFAULT 0,\n  `automatic_to_payment` TINYINT(1) NOT NULL DEFAULT 0,\n  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-16_pos_optional_api_tables.sql"
+    },
+    "tbl_order_id": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_order_id` (\n  `order_id` VARCHAR(255) NOT NULL,\n  PRIMARY KEY (`order_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-11-16_pos_optional_api_tables.sql"
+    }
+  }
+}

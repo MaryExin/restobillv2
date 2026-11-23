@@ -12,10 +12,11 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 $config = require __DIR__ . "/config.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 
 try {
     $pdo = new PDO(
-        "mysql:host={$config['host']};dbname={$config['db']};charset=utf8mb4",
+        "mysql:host={$config['host']};dbname={$config['db']};charset=utf8mb4" . ";port=" . (int)($config['port'] ?? 3306),
         $config["user"],
         $config["pass"],
         [
@@ -24,6 +25,7 @@ try {
         ]
     );
 
+    posEnsureTables($pdo, ['tbl_toggle_kiosks_type']);
     $method = $_SERVER["REQUEST_METHOD"];
 
     if ($method === "GET") {
@@ -174,7 +176,7 @@ try {
         "message" => "Method not allowed. Use GET or POST."
     ]);
 } catch (Throwable $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "success" => false,
         "message" => $e->getMessage()

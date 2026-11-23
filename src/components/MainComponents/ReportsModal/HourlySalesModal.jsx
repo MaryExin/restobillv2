@@ -1,3 +1,4 @@
+import { standaloneFetch } from "../../../utils/standaloneFetch";
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   FaClock,
@@ -267,7 +268,7 @@ const HourlySalesModal = ({ isOpen, onClose }) => {
   }, [dateFrom, dateTo, selectedSalesType]);
 
   useEffect(() => {
-    fetch(`http://localhost/api/sales_type_list.php`)
+    standaloneFetch(`http://localhost/api/sales_type_list.php`)
       .then((res) => res.json())
       .then((result) => {
         const list = Array.isArray(result?.data) ? result.data : [];

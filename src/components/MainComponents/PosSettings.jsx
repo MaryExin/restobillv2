@@ -40,6 +40,7 @@ const PosMyAccount = lazy(() => import("./PosSettingsModal/PosMyAccount"));
 const PosAppearance = lazy(() => import("./PosSettingsModal/PosAppearance"));
 const PosUserAccounts = lazy(() => import("./PosSettingsModal/PosUserAccounts"));
 const PosUserRoles = lazy(() => import("./PosSettingsModal/PosUserRoles"));
+const PosBusinessSetup = lazy(() => import("./PosSettingsModal/PosBusinessSetup"));
 const PosSystemLogs = lazy(() => import("./PosSettingsModal/PosSystemLogs"));
 const PosExpenses = lazy(() => import("./PosSettingsModal/PosExpenses"));
 const PosReportingModal = lazy(() => import("./PosSettingsModal/PosReportingModal"));
@@ -72,6 +73,7 @@ const ALL_NAV_ITEMS = [
   { id: "My Account", icon: FiUser },
   { id: "User Accounts", icon: FiUsers },
   { id: "User Roles", icon: FiShield },
+  { id: "Business Setup", icon: FiDatabase },
   { id: "Registry Sales", icon: FiTrendingUp },
   { id: "Expenses & Petty", icon: FiCreditCard },
   { id: "Mode of Payment", icon: FiCreditCard },
@@ -147,7 +149,7 @@ const PosSettings = ({ isOpen, onClose, branchInfo, initialTab = null }) => {
     () =>
       ALL_NAV_ITEMS.filter(
         (nav) =>
-          (nav.id !== "User Roles" || developerMode) &&
+          (!["User Roles", "Business Setup"].includes(nav.id) || developerMode) &&
           hasPosSettingsAccess(roles, nav.id, developerMode),
       ),
     [roles, roleAccessVersion, developerMode],
@@ -299,6 +301,11 @@ const PosSettings = ({ isOpen, onClose, branchInfo, initialTab = null }) => {
           getContrastText={getContrastText}
         />
       );
+    }
+
+    if (activeTab === "Business Setup") {
+      if (!developerMode) return null;
+      return <PosBusinessSetup isDark={isDark} />;
     }
 
     if (activeTab === "Registry Sales") {

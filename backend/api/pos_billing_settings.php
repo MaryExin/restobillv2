@@ -10,6 +10,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 
 // Read-only on purpose: this flag is a hidden kill-switch toggled directly in
 // tbl_pos_settings (e.g. via SQL), not from any Settings screen in the app.
@@ -23,6 +24,7 @@ function normalizeBoolean($value)
 }
 
 try {
+    posEnsureTables($pdo, ['tbl_pos_settings']);
     $stmt = $pdo->prepare("
         SELECT `value`
         FROM tbl_pos_settings
@@ -49,7 +51,7 @@ try {
         ],
     ]);
 } catch (Throwable $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "success" => false,
         "message" => $e->getMessage(),

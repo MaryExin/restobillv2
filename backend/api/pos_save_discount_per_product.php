@@ -12,6 +12,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/pos_report_mirror.php";
 require_once __DIR__ . "/../src/PosCurrentBillItems.php";
 
@@ -38,6 +39,8 @@ if ($transactionId === "") {
 }
 
 try {
+    posEnsureTables($pdo, POS_TRANSACTION_MIRROR_SOURCE_TABLES);
+
     $pdo->beginTransaction();
 
     // An old billing dialog must not attach new discounts to an unsplit bill.
@@ -95,5 +98,5 @@ try {
 
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
-    respond(false, $e->getMessage(), 500);
+    respond(false, $e->getMessage(), $e instanceof PosAutoSchemaException ? 503 : 500);
 }

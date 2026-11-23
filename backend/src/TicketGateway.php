@@ -357,15 +357,14 @@ class TicketGateway
                                 </html>";
 
                                 
-             $cc = ['gurayshimron@gmail.com','ARMAN.SANTIAGO.07@GMAIL.COM','LENARDPARAISO8@GMAIL.COM','DREISORILO@GMAIL.COM','maryentrepsbpo@gmail.com', 'charliebpanao12@gmail.com' , 'delacruzjennelyn15@gmail.com' ,'jeremiah.richwell@outlook.com'];
-                // $cc = ['gurayshimron@gmail.com'];
+             $cc = PosSmtpConfig::recipients("SMTP_BOARD_CC");
             $emailController = new EmailSendController();
                 $emailController->sendEmailtoBoard(
-                    "mail.lightemsupport.com",
-                    "accounts@lightemsupport.com",   
-                    "LightemAccounts@2025",       
-                    "accounts@lightemsupport.com",
-                    "accounts@lightemsupport.com",
+                    PosSmtpConfig::value("SMTP_HOST"),
+                    PosSmtpConfig::value("SMTP_USERNAME"),
+                    PosSmtpConfig::value("SMTP_PASSWORD"),
+                    PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
+                    PosSmtpConfig::value("SMTP_BOARD_TO"),
                     $cc,
                     "Ticket acknowledged by - {$output['fullName']} - {$output['company']} ",
                     $emailBoardlContent
@@ -478,10 +477,10 @@ class TicketGateway
 
             $emailController = new EmailSendController();
             $emailController->sendEmail(
-                "mail.lightemsupport.com",
-                "accounts@lightemsupport.com",   
-                "LightemAccounts@2025",       
-                "accounts@lightemsupport.com",
+                PosSmtpConfig::value("SMTP_HOST"),
+                PosSmtpConfig::value("SMTP_USERNAME"),
+                PosSmtpConfig::value("SMTP_PASSWORD"),
+                PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
                 $output["email"],
                 "Ticket Status Update - {$output["fullName"]}",
                 $emailContent
@@ -550,10 +549,10 @@ class TicketGateway
     
             $emailController = new EmailSendController();
             $emailController->sendEmail(
-                "mail.lightemsupport.com",
-                "accounts@lightemsupport.com",   
-                "LightemAccounts@2025",       
-                "accounts@lightemsupport.com",
+                PosSmtpConfig::value("SMTP_HOST"),
+                PosSmtpConfig::value("SMTP_USERNAME"),
+                PosSmtpConfig::value("SMTP_PASSWORD"),
+                PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
                 $output["email"],
                 "Ticket Remarks Update - {$output["fullName"]}",
                 $emailContent
@@ -629,10 +628,10 @@ class TicketGateway
     
             $emailController = new EmailSendController();
             $emailController->sendEmail(
-                "mail.lightemsupport.com",
-                "accounts@lightemsupport.com",   
-                "LightemAccounts@2025",       
-                "accounts@lightemsupport.com",
+                PosSmtpConfig::value("SMTP_HOST"),
+                PosSmtpConfig::value("SMTP_USERNAME"),
+                PosSmtpConfig::value("SMTP_PASSWORD"),
+                PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
                 $output["email"],
                 "Ticket estimated accomplish date Update - {$output["fullName"]}",
                 $emailContent
@@ -709,10 +708,10 @@ class TicketGateway
     
             $emailController = new EmailSendController();
             $emailController->sendEmail(
-                "mail.lightemsupport.com",
-                "accounts@lightemsupport.com",   
-                "LightemAccounts@2025",       
-                "accounts@lightemsupport.com",
+                PosSmtpConfig::value("SMTP_HOST"),
+                PosSmtpConfig::value("SMTP_USERNAME"),
+                PosSmtpConfig::value("SMTP_PASSWORD"),
+                PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
                 $output["email"],
                 "Ticket evaluation Update - {$output["fullName"]}",
                 $emailContent
@@ -791,10 +790,10 @@ class TicketGateway
 
                             $emailController = new EmailSendController();
                             $emailController->sendEmail(
-                                "mail.lightemsupport.com",
-                                "accounts@lightemsupport.com",
-                                "LightemAccounts@2025",
-                                "accounts@lightemsupport.com",
+                                PosSmtpConfig::value("SMTP_HOST"),
+                                PosSmtpConfig::value("SMTP_USERNAME"),
+                                PosSmtpConfig::value("SMTP_PASSWORD"),
+                                PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
                                 $output["email"],
                                 "Exinnov reply to the ticket - {$output["fullName"]}",
                                 $emailContent

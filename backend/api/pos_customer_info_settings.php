@@ -14,6 +14,7 @@ if ($_SERVER["REQUEST_METHOD"] !== "GET") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 require_once __DIR__ . "/pos_role_authorization.php";
 
 if ($_SERVER["REQUEST_METHOD"] !== "GET") {
@@ -72,6 +73,7 @@ function readCustomerInfoSettings(PDO $pdo)
 }
 
 try {
+    posEnsureTables($pdo, ['tbl_pos_settings']);
     $method = $_SERVER["REQUEST_METHOD"];
 
     if ($method === "GET") {
@@ -132,6 +134,8 @@ try {
     }
 
     respond(true, "Customer info settings saved.", readCustomerInfoSettings($pdo));
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS customer info settings error: " . $e->getMessage());
     respond(false, "Unable to process customer info settings.", null, 500);

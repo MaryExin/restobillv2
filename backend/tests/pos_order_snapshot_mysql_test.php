@@ -28,6 +28,10 @@ function snapshotEndpointChecks(mysqli $connection, string $database): void
     mkdir($fixture . '/src', 0700);
     try {
         copy(__DIR__ . '/../api/update_order.php', $fixture . '/api/update_order.php');
+        copy(__DIR__ . '/../api/pos_auto_schema.php', $fixture . '/api/pos_auto_schema.php');
+        copy(__DIR__ . '/../api/pos_order_schema.php', $fixture . '/api/pos_order_schema.php');
+        mkdir($fixture . '/src/pos-schema', 0700);
+        copy(__DIR__ . '/../src/pos-schema/primary.json', $fixture . '/src/pos-schema/primary.json');
         foreach (['PosOrderSnapshot', 'PosCurrentBillItems', 'PosOrderItemInstructions'] as $helper) {
             copy(__DIR__ . '/../src/' . $helper . '.php', $fixture . '/src/' . $helper . '.php');
         }

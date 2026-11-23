@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../src/PosProductSearch.php';
+require_once __DIR__ . '/../src/PosSalesTypePricing.php';
 
 // Run the endpoint's real parsing and SQL against isolated SQLite fixtures.
 // Deliberately do not include the endpoint: that would load config.php and the
 // application database. SQLite verifies query behavior, not MySQL query plans.
 $endpoint = file_get_contents(__DIR__ . '/../api/get_pricing_selection.php');
 if (!preg_match('/(\$category_code\s*=.*?)(?=\/\*[\s-]*3\. VALIDATION)/s', $endpoint, $inputBlock)
-    || !preg_match('/(\$sqlSalesType\s*=.*?\$products\s*=\s*\$stmtProducts->fetchAll\(\);)/s', $endpoint, $queryBlock)) {
+    || !preg_match('/(try\s*\{\s*\$pricingRow\s*=\s*posFindSalesTypePricing.*?\$products\s*=\s*\$stmtProducts->fetchAll\(\);)/s', $endpoint, $queryBlock)) {
     throw new RuntimeException('Could not locate the production pricing input/query blocks.');
 }
 
@@ -61,10 +62,12 @@ $insert = static function (string $table, array $values) use ($pdo): void {
     $stmt = $pdo->prepare('INSERT INTO ' . $table . ' (' . implode(', ', $columns) . ') VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ')');
     $stmt->execute(array_values($values));
 };
-$insert('lkp_sales_type', ['sales_type_id' => 'DINE', 'description' => 'DINE IN']);
-$insert('lkp_sales_type', ['sales_type_id' => 'TAKE', 'description' => 'TAKE OUT']);
-foreach ([['UNIT-A', 'DINE', 'PRICE-DINE'], ['UNIT-A', 'TAKE', 'PRICE-TAKE'], ['UNIT-B', 'DINE', 'PRICE-UNIT-B']] as [$unit, $salesType, $pricing]) {
-    $insert('tbl_pricing_by_sales_type', ['busunitcode' => $unit, 'sales_type_id' => $salesType, 'pricing_category' => $pricing]);
+$insert('lkp_sales_type', ['sales_type_id' => 'GENERIC-DINE', 'description' => 'DINE IN', 'deletestatus' => 'Active']);
+$insert('lkp_sales_type', ['sales_type_id' => 'DINE', 'description' => 'DINE IN', 'deletestatus' => 'Active']);
+$insert('lkp_sales_type', ['sales_type_id' => 'DINE-B', 'description' => 'DINE IN', 'deletestatus' => 'Active']);
+$insert('lkp_sales_type', ['sales_type_id' => 'TAKE', 'description' => 'TAKE OUT', 'deletestatus' => 'Active']);
+foreach ([['GENERIC-UNIT', 'GENERIC-DINE', 'PRICE-GENERIC'], ['UNIT-A', 'DINE', 'PRICE-DINE'], ['UNIT-A', 'TAKE', 'PRICE-TAKE'], ['UNIT-B', 'DINE-B', 'PRICE-UNIT-B']] as [$unit, $salesType, $pricing]) {
+    $insert('tbl_pricing_by_sales_type', ['busunitcode' => $unit, 'sales_type_id' => $salesType, 'pricing_category' => $pricing, 'deletestatus' => 'Active']);
 }
 
 $product = static function (string $id, array $overrides = []) use ($insert): void {
@@ -171,6 +174,20 @@ $same((float)$otherUnit['products'][0]['selling_price'], 123.0, 'Pricing-categor
 $same(array_column($request(['category_code' => 'CAT-B'])['products'], 'product_id'), ['OTHER-CATEGORY'], 'Category-code filtering remains scoped');
 $same(array_column($request(['search' => '', 'item_category' => 'DRINKS'])['products'], 'product_id'), ['DRINK'], 'Ordinary category browsing still filters products');
 $same(array_column($request(['search' => 'choice', 'item_category' => 'PIZZA'])['products'], 'product_id'), ['DRINK'], 'Text search still spans menu categories');
+$same(posFindSalesTypePricing($pdo, 'UNIT-A', 'DINE IN')['sales_type_id'], 'DINE', 'Earlier generic duplicate description does not capture an imported unit');
+$same(posFindSalesTypePricing($pdo, 'UNIT-B', 'DINE IN')['sales_type_id'], 'DINE-B', 'Same description can resolve distinct identities in different units');
+$same(posFindSalesTypePricing($pdo, 'MISSING-UNIT', 'DINE IN'), null, 'Missing unit mapping never falls back to another branch');
+$insert('tbl_pricing_by_sales_type', ['busunitcode' => 'UNIT-A', 'sales_type_id' => 'DINE-B', 'pricing_category' => 'DUPLICATE-PRICE', 'deletestatus' => ' Active ']);
+try {
+    posFindSalesTypePricing($pdo, 'UNIT-A', 'DINE IN');
+    throw new RuntimeException('Ambiguous active unit pricing was accepted');
+} catch (RuntimeException $error) {
+    $same($error->getCode(), 409, 'Same-unit active duplicate descriptions require corrective action');
+}
+$pdo->exec("UPDATE tbl_pricing_by_sales_type SET deletestatus='Inactive' WHERE pricing_category='DUPLICATE-PRICE'");
+$same(posFindSalesTypePricing($pdo, 'UNIT-A', 'DINE IN')['pricing_category'], 'PRICE-DINE', 'Inactive duplicate mapping is ignored');
+$pdo->exec("UPDATE lkp_sales_type SET deletestatus='Inactive' WHERE sales_type_id='DINE-B'");
+$same(posFindSalesTypePricing($pdo, 'UNIT-B', 'DINE IN'), null, 'Inactive sales-type definition is ignored');
 
 $completed = true;
 echo 'Pricing variant pagination: ' . $checks . " endpoint assertions passed.\n";

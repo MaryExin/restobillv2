@@ -10,6 +10,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 
 const OS_CATEGORY          = "OrderSlip";
 const OS_HIDE_PRICE_DESC   = "Hide Price on Order Slip";
@@ -74,6 +75,7 @@ try {
     $method = $_SERVER["REQUEST_METHOD"];
 
     if ($method === "GET") {
+        posEnsureTables($pdo, ['tbl_pos_settings']);
         respond(true, "Order slip settings loaded.", readAllSettings($pdo));
     }
 
@@ -90,6 +92,7 @@ try {
         "pricingEngine"
     );
 
+    posEnsureTables($pdo, ['tbl_pos_settings']);
     $body = json_decode(file_get_contents("php://input"), true) ?? [];
 
     if (array_key_exists("hide_price_on_os", $body)) {
@@ -100,6 +103,8 @@ try {
     }
 
     respond(true, "Order slip settings saved.", readAllSettings($pdo));
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS order slip settings error: " . $e->getMessage());
     respond(false, "Unable to process order slip settings.", null, 500);

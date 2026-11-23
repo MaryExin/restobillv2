@@ -150,6 +150,7 @@ test("access filtering and the password gate retain the active form identity", (
   const wrapper = activeWrapper(tree);
   assert.equal(button(tree, "Service Charge"), undefined);
   assert.equal(button(tree, "User Roles"), undefined);
+  assert.equal(button(tree, "Business Setup"), undefined);
   button(tree, "Mode of Payment").props.onClick();
   tree = settings.render();
   assert(text(tree).includes("Password Required"));
@@ -163,4 +164,15 @@ test("access filtering and the password gate retain the active form identity", (
   tree = settings.render();
   assert.equal(activeWrapper(tree).key, wrapper.key);
   assert.deepEqual(activeTabs(tree).map(node => node.type.lazyTab), ["PosMyAccount"]);
+});
+
+test("Business Setup is lazy-loaded only for developers and closes when developer access ends", () => {
+  const settings = settingsHarness();
+  let tree = settings.render({ initialTab: "Business Setup" });
+  assert.deepEqual(activeTabs(tree).map(node => node.type.lazyTab), ["PosBusinessSetup"]);
+  assert(button(tree, "Business Setup"));
+  settings.fixture.developerMode = false;
+  tree = settings.render({ initialTab: "Business Setup" });
+  assert.equal(button(tree, "Business Setup"), undefined);
+  assert.equal(activeTabs(tree).some(node => node.type.lazyTab === "PosBusinessSetup"), false);
 });

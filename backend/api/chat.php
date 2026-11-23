@@ -7,8 +7,9 @@ $corsPolicy = new CorsPolicy();
 $corsPolicy->cors();
 
 // Secure API Key
-$openai_api_key = $_ENV["OPENAI_API_KEY"];
+$openai_api_key = $_ENV["OPENAI_API_KEY"] ?? getenv("OPENAI_API_KEY") ?: "";
 if (!$openai_api_key) {
+    http_response_code(503);
     echo json_encode(["error" => "Missing OpenAI API Key"]);
     exit;
 }

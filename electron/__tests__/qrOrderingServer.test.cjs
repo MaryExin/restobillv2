@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
 const { QrOrderingServer, normalizeConfig, ipv4Addresses, isLocalClient } = require("../qrOrderingServer.cjs");
+const { readStandaloneRoutingConfig, resolveStandaloneQrApiUrl } = require("../standalone-routing.cjs");
 
 const token = "a".repeat(64);
 const networkInterfaces = () => ({ wifi: [{ family: "IPv4", internal: false, address: "192.168.1.10" }] });
@@ -159,4 +160,46 @@ test("port collision is reported without stopping the POS or existing host", asy
   assert.equal(status.running, false);
   assert.match(status.error, /in use/);
   assert.equal(host.status().running, true);
+});
+
+test("standalone QR startup routes saved XAMPP configuration to installed LOCAL on both platforms", async (t) => {
+  const { dist, configPath, calls, apiUrl } = await fixture(t);
+  fs.mkdirSync(path.dirname(configPath), { recursive: true });
+  fs.writeFileSync(configPath, JSON.stringify(config("http://localhost/backend/api/qr-ordering.php")));
+  const metadataPath = path.join(path.dirname(configPath), "system-release.json");
+  for (const platform of ["win32", "darwin"]) {
+    fs.writeFileSync(metadataPath, JSON.stringify({ platform, runtimeKind: "standalone" }));
+    const routing = () => readStandaloneRoutingConfig({ isPackaged: true, platform,
+      packageName: platform === "win32" ? "lightem_pos_standalone" : "lightem_app", metadataPath,
+      getLocalOrigin: () => new URL(apiUrl).origin });
+    const restored = new QrOrderingServer({ distDirectory: dist, configPath, port: 0, networkInterfaces,
+      resolveApiUrl: (value) => resolveStandaloneQrApiUrl(value, routing()) });
+    try {
+      assert.equal(restored.config.apiUrl, apiUrl);
+      assert.equal(restored.config.hostToken, token);
+      assert.equal(restored.config.unitCode, "BU-1");
+      await restored.start();
+      assert.equal((await request(restored.status().port, "/qr-api/menu")).status, 200);
+      assert.equal(calls.at(-1).url.pathname, "/backend/api/qr-ordering.php");
+      assert.equal(calls.at(-1).headers["x-qr-host-token"], token);
+      assert.equal(calls.at(-1).url.searchParams.get("unit_code"), "BU-1");
+    } finally { await restored.stop(); }
+  }
+});
+
+test("standalone QR respects intentional external LOCAL and fails closed when routing becomes invalid", async (t) => {
+  const { host, configPath, dist, apiUrl, port, calls } = await fixture(t);
+  assert.equal(resolveStandaloneQrApiUrl("http://localhost/api/qr-ordering.php", { enabled: true, origin: "https://pos.example.test:8443" }), "https://pos.example.test:8443/api/qr-ordering.php");
+  assert.equal(resolveStandaloneQrApiUrl("http://legacy/api/qr-ordering.php", { enabled: false }), "http://legacy/api/qr-ordering.php");
+  assert.throws(() => resolveStandaloneQrApiUrl("http://localhost/api/qr-ordering.php", { enabled: true, origin: "" }), /standalone server/);
+  host.resolveApiUrl = (value) => resolveStandaloneQrApiUrl(value, { enabled: true, origin: new URL(apiUrl).origin });
+  await host.configure(config("http://localhost/backend/api/qr-ordering.php"));
+  assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).apiUrl, apiUrl);
+  host.resolveApiUrl = (value) => resolveStandaloneQrApiUrl(value, { enabled: true, origin: "" });
+  assert.equal((await request(port, "/qr-api/menu")).status, 503);
+  assert.equal(calls.length, 0);
+  const broken = new QrOrderingServer({ distDirectory: dist, configPath, port: 0,
+    resolveApiUrl: host.resolveApiUrl });
+  assert.equal(broken.status().configured, false);
+  assert.match(broken.status().error, /standalone server/);
 });

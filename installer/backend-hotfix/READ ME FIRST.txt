@@ -1,0 +1,58 @@
+QR ORDER ACCEPTANCE FIX — STANDALONE BACKEND ONLY
+
+This is a small code patch for the supplied standalone build. Install the normal
+Windows/Mac installer first, then apply this fix on the store's server computer.
+The original installer files on this USB have not been rebuilt and still need
+this patch after a new installation.
+
+This patch fixes QR order acceptance against the existing Grumpy table structure.
+It replaces only the PHP files named in hotfix-manifest.json. It does not install
+the desktop app, import data, run SQL, change database structure or reset accounts.
+Your primary database name, reports_database, sales, passwords, .env and
+api/config.php are preserved. Existing pending QR orders can be retried after
+the patch; there is no need to create a replacement order.
+
+BEFORE APPLYING
+Extract the whole ZIP to a local folder. Close the POS on connected computers
+and pause ordering briefly. Do not copy individual payload files by hand.
+Keep the original installer and this patch together.
+
+WINDOWS
+Double-click "Apply on Windows.cmd" and approve administrator access.
+To check compatibility without changing files, use "Check on Windows.cmd".
+The target is C:\ProgramData\LightemStandalone\backend (or the system's actual
+ProgramData folder). Only the owned LightemApache HTTP service is stopped and
+restarted if it was running; LightemDatabase is not stopped or changed.
+
+MAC
+Open "Apply on Mac.command" and enter your administrator password when asked.
+For a read-only compatibility check, open "Check on Mac.command".
+If macOS prevents opening the downloaded command, open Terminal, type
+  /bin/bash 
+then drag "Apply on Mac.command" onto the Terminal window and press Return.
+The target is /Library/Application Support/LightemStandalone/backend. Only
+com.lightem.standalone.http is restarted if it was running. The database service
+is left as it was. File ownership and permissions are retained.
+
+WHAT THE CHECK DOES
+The patch verifies the standalone installation marker and the original file
+checksums. It refuses an unsupported build or a customized file rather than
+overwriting an unknown version. An already-applied patch is reported without
+repeating the update. It uses the installed private PHP interpreter for syntax
+checks and never loads the app's private configuration as executable PHP.
+
+BACKUP AND RECOVERY
+Original changed files and a recovery receipt are saved before replacement:
+Windows: C:\ProgramData\LightemStandalone\Installer\backups\qr-hotfix-...
+Mac: /Library/Application Support/LightemStandalone/backups/qr-hotfix-...
+These backups are administrator-only. Keep the path printed by the patch.
+If copying, verification or service restart fails, the patch restores the old
+files and prior HTTP state. If recovery cannot finish, keep the backup and
+recovery receipt and do not delete files or run Start fresh. Share the displayed
+error and backup path for recovery. Never send .env or api/config.php.
+
+AFTER APPLYING
+Reopen the POS and retry accepting the existing QR order. The file update itself
+does not send or accept orders. The patch reports checksum/configuration and
+service-state checks; actual order behavior was tested with disposable databases.
+No native installation or live-store order was used for the test.

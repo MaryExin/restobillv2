@@ -9,6 +9,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 
 function normalizeDiscountTypeKey($value)
 {
@@ -58,6 +59,8 @@ try {
     if (!$transaction_id) {
         throw new Exception("transaction_id is required");
     }
+
+    posEnsureTables($pdo, ['tbl_pos_transactions', 'tbl_pos_transactions_detailed', 'tbl_inventory_products_masterlist', 'tbl_pos_transactions_payments', 'tbl_pos_transactions_other_charges', 'tbl_pos_transactions_discounts', 'tbl_pos_loyalty_discounts']);
 
     $txnWhere = "transaction_id = :transaction_id";
     $txnParams = [
@@ -357,7 +360,7 @@ try {
         "loyalty_discount" => $loyaltyDiscount,
     ]);
 } catch (Throwable $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "success" => false,
         "message" => $e->getMessage(),

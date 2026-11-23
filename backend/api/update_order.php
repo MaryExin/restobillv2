@@ -14,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 $config = require __DIR__ . "/config.php";
 require_once __DIR__ . "/pos_report_mirror.php";
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/../src/PosOrderItemInstructions.php";
 require_once __DIR__ . "/../src/PosCurrentBillItems.php";
 require_once __DIR__ . "/../src/PosOrderSnapshot.php";
@@ -26,7 +27,8 @@ $conn = new mysqli(
     $config["host"],
     $config["user"],
     $config["pass"],
-    $config["db"]
+    $config["db"],
+    (int)($config['port'] ?? 3306)
 );
 
 if ($conn->connect_error) {
@@ -104,6 +106,7 @@ try {
             throw new InvalidArgumentException('original_cart_items must be a JSON array.', 400);
         }
     }
+    posEnsureTables($conn, [...POS_TRANSACTION_MIRROR_SOURCE_TABLES, 'tbl_main_activity_logs', 'tbl_main_transaction_logs']);
     $hasItemInstruction = posOrderHasItemInstructionColumn($conn);
     posOrderValidateItemInstructions($cart_items, $hasItemInstruction);
 
@@ -419,7 +422,7 @@ try {
 
     $reportMirrorWarning = "";
     try {
-        $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}";
+        $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}" . ";port=" . (int)($config['port'] ?? 3306);
         $mirrorPdo = new PDO($dsn, $config["user"], $config["pass"], [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -446,7 +449,7 @@ try {
     }
 
     $errorStatus = (int)$e->getCode();
-    http_response_code(in_array($errorStatus, [400, 409], true) ? $errorStatus : 500);
+    http_response_code(in_array($errorStatus, [400, 409, 503], true) ? $errorStatus : 500);
     echo json_encode([
         "status" => "error",
         "message" => $e->getMessage()

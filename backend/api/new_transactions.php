@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . "/pos_auto_schema.php";
 require_once __DIR__ . "/cors.php";
 
 /**
@@ -11,6 +12,11 @@ header("Access-Control-Allow-Methods: POST");
 header("Access-Control-Allow-Headers: Content-Type");
 header("Content-Type: application/json; charset=UTF-8");
 
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(200);
+    exit;
+}
+
 date_default_timezone_set("Asia/Manila");
 
 /* ------------------------------
@@ -19,7 +25,7 @@ date_default_timezone_set("Asia/Manila");
 $config = require __DIR__ . "/config.php";
 
 try {
-    $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}";
+    $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}" . ";port=" . (int)($config['port'] ?? 3306);
     $pdo = new PDO($dsn, $config['user'], $config['pass'], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
@@ -43,6 +49,8 @@ $user_id = $input['user_id'] ?? 0;
     3. FETCH DATA
 ------------------------------ */
 try {
+    posEnsureTables($pdo, ['tbl_main_business_units', 'tbl_inventory_products_masterlist', 'lkp_sales_type', 'tbl_pos_settings']);
+
     // Historical report catch-up is intentionally disabled. These values stay
     // in the response for backward compatibility with existing clients.
     $reportMirrorSynced = 0;
@@ -150,7 +158,7 @@ try {
     ]);
 
 } catch (Exception $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "status" => "error",
         "message" => $e->getMessage()

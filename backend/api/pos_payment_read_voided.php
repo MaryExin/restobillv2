@@ -1,6 +1,7 @@
 <?php
-
 declare(strict_types=1);
+
+require_once __DIR__ . "/pos_auto_schema.php";
 
 require __DIR__ . "/bootstrap.php";
 
@@ -29,6 +30,7 @@ try {
 
     $pdo = $database->getConnection();
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    posEnsureTables($pdo, ['tbl_pos_transactions']);
 
     $sql = "
         SELECT
@@ -95,7 +97,7 @@ try {
     exit;
 
 } catch (Throwable $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "success" => false,
         "message" => "System Error: " . $e->getMessage(),

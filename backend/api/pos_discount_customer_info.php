@@ -10,6 +10,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/pos_report_mirror.php";
 require_once __DIR__ . "/../src/PosCurrentBillItems.php";
 
@@ -106,6 +107,8 @@ try {
     if ($transactionId <= 0) {
         throw new Exception("transaction_id is required.");
     }
+
+    posEnsureTables($pdo, POS_TRANSACTION_MIRROR_SOURCE_TABLES);
 
     if ($categoryCode === "" || $unitCode === "") {
         $stmtTxn = $pdo->prepare("
@@ -336,5 +339,5 @@ try {
         $pdo->rollBack();
     }
 
-    respond(false, $e->getMessage(), null, 500);
+    respond(false, $e->getMessage(), null, $e instanceof PosAutoSchemaException ? 503 : 500);
 }

@@ -17,8 +17,10 @@ if (!defined('RESTOBILL_SAVE_ORDER_LIBRARY')) {
 }
 
 require_once __DIR__ . "/pos_report_mirror.php";
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/pos_report_mirror_activation.php";
 require_once __DIR__ . "/../src/PosOrderItemInstructions.php";
+require_once __DIR__ . "/../src/PosOrderAudit.php";
 // Preserve optional product-group support on installed terminals that provide it.
 $productGroupsPath = dirname(__DIR__) . '/src/PosOrderProductGroups.php';
 if (is_file($productGroupsPath)) {
@@ -171,6 +173,9 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
         throw new InvalidArgumentException("No cart items received");
     }
 
+    if ($manageTransaction) {
+        posEnsureTables($pdo, POS_ORDER_STORAGE_TABLES);
+    }
     $hasItemInstruction = posOrderHasItemInstructionColumn($pdo);
     posOrderValidateItemInstructions($cart_items, $hasItemInstruction);
 
@@ -204,6 +209,9 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
         'next_order_slip_no'
     );
 
+    // Unbilled fields used to rely on MySQL's permissive implicit ''/0 values.
+    // Supply those neutral values explicitly so strict standalone databases
+    // preserve the same pending-order behavior until the normal billing step.
     $sql = "INSERT INTO tbl_pos_transactions (
         transaction_id,
         Category_Code,
@@ -225,7 +233,28 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
         status,
         void_date,
         refund_date,
-        date_recorded
+        date_recorded,
+        Project_Code,
+        purchase_order_no,
+        billing_no,
+        invoice_no,
+        customer_count_for_discount,
+        TotalSales,
+        Discount,
+        OtherCharges,
+        TotalAmountDue,
+        VATableSales,
+        VATableSales_VAT,
+        VATExemptSales,
+        VATExemptSales_VAT,
+        VATZeroRatedSales,
+        payment_amount,
+        change_amount,
+        short_over,
+        void_id,
+        void_remarks,
+        refund_id,
+        refund_remarks
     ) VALUES (
         :transaction_id,
         :Category_Code,
@@ -247,7 +276,13 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
         :status,
         :void_date,
         :refund_date,
-        :date_recorded
+        :date_recorded,
+        '',
+        0, 0, 0, 0,
+        0, 0, 0, 0,
+        0, 0, 0, 0, 0,
+        0, 0, 0,
+        0, '', 0, ''
     )";
 
     $stmt = $pdo->prepare($sql);
@@ -301,7 +336,6 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
     $stmtDetails = $pdo->prepare($sqlDetails);
 
     $totalAmount = 0.0;
-    $itemSummary = [];
 
     foreach ($cart_items as $item) {
         $product_id = (string)($item["product_id"] ?? '');
@@ -340,35 +374,12 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
         $lineTotal = round($sales_quantity * $selling_price, 2);
         $totalAmount += $lineTotal;
 
-        $itemSummary[] = [
-            "product_id" => $product_id,
-            "sku" => $sku,
-            "qty" => $sales_quantity,
-            "selling_price" => $selling_price,
-            "line_total" => $lineTotal
-        ];
     }
 
     $activity_date_time = date("Y-m-d H:i:s");
     $type_of_activity = "POS ORDER";
     $activity_performed = "SAVE ORDER";
-    $values_of_data = json_encode([
-        "transaction_id" => $transaction_id,
-        "order_slip_no" => $order_slip_no,
-        "transaction_type" => $transaction_type,
-        "transaction_date" => $transaction_date,
-        "transaction_time" => $transaction_time,
-        "terminal_number" => $terminal_number,
-        "table_number" => $table_number,
-        "order_type" => $order_type,
-        "customer_head_count" => $customer_head_count,
-        "cashier" => $cashier,
-        "remarks" => $remarks,
-        "order_status" => $order_status,
-        "status" => $status,
-        "total_amount" => round($totalAmount, 2),
-        "cart_items" => $itemSummary
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $values_of_data = posOrderAuditSummary($transaction_id, $order_slip_no, $cart_items, $totalAmount, null, $Unit_Code);
 
     $sqlActivityLog = "INSERT INTO tbl_main_activity_logs (
         Category_Code,
@@ -393,7 +404,7 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
     $stmtActivityLog = $pdo->prepare($sqlActivityLog);
     $stmtActivityLog->execute([
         ":Category_Code" => $Category_Code,
-        ":Unit_Code" => $Unit_Code,
+        ":Unit_Code" => posBillAuditStoredUnit($pdo, 'tbl_main_activity_logs', $Unit_Code),
         ":activity_date_time" => $activity_date_time,
         ":user_id" => $user_id,
         ":user_name" => $user_name,
@@ -406,9 +417,9 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
     $Trans_Date = $transaction_date !== '' ? $transaction_date : date("Y-m-d");
     $Reference_No = (string)$order_slip_no;
     $Trans_Type = $transaction_type !== '' ? $transaction_type : 'ORDER';
-    $User_ID = is_numeric($user_id) ? (int)$user_id : 0;
+    $User_ID = posOrderAuditLegacyUserId($user_id);
     $Amount = round((float)$totalAmount, 2);
-    $Description = "POS Save Order | Transaction ID: {$transaction_id} | Slip No: {$order_slip_no} | Cashier: {$cashier} | Order Type: {$order_type}";
+    $Description = posOrderAuditDescription("POS Save Order | Transaction ID: {$transaction_id} | Slip No: {$order_slip_no} | Cashier: {$cashier} | Order Type: {$order_type}", $Unit_Code, $user_id);
     $Log_Date = date("Y-m-d");
     $Log_Time = date("H:i:s");
 
@@ -441,7 +452,7 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
     $stmtTransactionLog = $pdo->prepare($sqlTransactionLog);
     $stmtTransactionLog->execute([
         ":Category_Code" => $Category_Code,
-        ":Unit_Code" => $Unit_Code,
+        ":Unit_Code" => posBillAuditStoredUnit($pdo, 'tbl_main_transaction_logs', $Unit_Code),
         ":Register" => $Register,
         ":Trans_Date" => $Trans_Date,
         ":Reference_No" => $Reference_No,
@@ -569,13 +580,14 @@ try {
         $config["user"] ?? "",
         $config["pass"] ?? "",
         $config["driver"] ?? "mysql",
-        $config["sqlite_path"] ?? ""
+        $config["sqlite_path"] ?? "",
+        (int)($config['port'] ?? 3306)
     );
     $pdo = $database->getConnection();
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     echo json_encode(posSaveOrder($pdo, $config, $data));
 } catch (Throwable $error) {
     // Retain the legacy empty-cart response status for existing POS callers.
-    http_response_code($error instanceof InvalidArgumentException && $error->getMessage() === 'No cart items received' ? 200 : 500);
+    http_response_code($error instanceof PosAutoSchemaException ? 503 : ($error instanceof InvalidArgumentException && $error->getMessage() === 'No cart items received' ? 200 : 500));
     echo json_encode(["status" => "error", "message" => $error->getMessage()]);
 }

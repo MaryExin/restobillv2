@@ -12,6 +12,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/pos_report_mirror.php";
 require_once __DIR__ . "/../src/PosCurrentBillItems.php";
 
@@ -43,6 +44,8 @@ try {
             ? ["particulars" => $particulars, "amount" => $amount]
             : null;
     }, $rawCharges)));
+
+    posEnsureTables($pdo, POS_TRANSACTION_MIRROR_SOURCE_TABLES);
 
     $pdo->beginTransaction();
 
@@ -93,5 +96,5 @@ try {
         $pdo->rollBack();
     }
 
-    respond(false, $e->getMessage(), 500);
+    respond(false, $e->getMessage(), $e instanceof PosAutoSchemaException ? 503 : 500);
 }

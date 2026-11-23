@@ -235,7 +235,7 @@ export const hasPosSettingsAccess = (
   settingId,
   isDeveloperMode = false,
 ) => {
-  if (["User Roles", "Role Access"].includes(String(settingId || ""))) {
+  if (["User Roles", "Role Access", "Business Setup"].includes(String(settingId || ""))) {
     return hasDeveloperBypass(isDeveloperMode);
   }
 

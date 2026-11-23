@@ -16,6 +16,7 @@ if ($requiresMutationAuthorization) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 if ($requiresMutationAuthorization) {
     require_once __DIR__ . "/pos_role_authorization.php";
 }
@@ -179,6 +180,8 @@ try {
         );
     }
 
+    posEnsureTables($pdo, ['tbl_pos_settings']);
+
     if ($method === "GET") {
         respond(true, "Loyalty configuration loaded.", readLoyaltyConfig($pdo));
     }
@@ -227,6 +230,8 @@ try {
     );
 
     respond(true, "Loyalty configuration saved.", readLoyaltyConfig($pdo));
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS loyalty configuration error: " . $e->getMessage());
     respond(false, "Unable to process loyalty configuration.", null, 500);

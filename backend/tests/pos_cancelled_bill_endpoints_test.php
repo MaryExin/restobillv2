@@ -128,6 +128,10 @@ try {
         'host' => 'fixture-only', 'db' => 'fixture-only', 'charset' => 'utf8mb4', 'user' => '', 'pass' => '',
     ], true) . ';');
     file_put_contents($fixture . '/pdo.php', '<?php ' . $loadFixture . ' $pdo = new CancelledEndpointPdo();');
+    // Table initialization has its own real-database and endpoint tests. Keep
+    // this fixture focused on the existing cancelled-bill transaction guards.
+    file_put_contents($fixture . '/pos_auto_schema.php', '<?php class PosAutoSchemaException extends RuntimeException {} function posEnsureTables(...$args) {}');
+    copy(__DIR__ . '/../api/pos_order_schema.php', $fixture . '/pos_order_schema.php');
     file_put_contents($fixture . '/pos_report_mirror.php', '<?php function mirrorPosTransactionToReport(...$args) { throw new RuntimeException("Unexpected mirror call"); }');
     // Authorization is not under test; isolate it as an already-approved
     // fixture session, without loading developer tokens or credentials.

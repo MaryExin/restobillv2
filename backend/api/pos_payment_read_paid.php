@@ -9,8 +9,11 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 
 try {
+    posEnsureTables($pdo, ['tbl_pos_transactions']);
+
     $sql = "
         SELECT
             ID,
@@ -75,7 +78,7 @@ try {
         "transactions" => $rows,
     ]);
 } catch (Throwable $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "success" => false,
         "message" => $e->getMessage(),

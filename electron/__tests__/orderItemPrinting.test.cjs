@@ -32,10 +32,15 @@ async function loadPrinting({ categories = {}, printerConfig = "" } = {}) {
     protocol: { registerSchemesAsPrivileged() {} },
     session: { defaultSession: { webRequest: { onHeadersReceived() {} } } },
     screen: {}, dialog: {},
+    Menu: { getApplicationMenu: () => null, buildFromTemplate: () => ({ append() {} }), setApplicationMenu() {} },
+    MenuItem: class { constructor(options) { Object.assign(this, options); } },
+    shell: {},
   };
   const context = vm.createContext({
     require: (name) => {
       if (name === "electron") return electron;
+      if (name === "./standalone-routing.cjs") return require(path.join(electronDirectory, "standalone-routing.cjs"));
+      if (name === "./system-updater.cjs") return { registerSystemUpdater: () => ({ check: async () => {} }) };
       if (name === "./qrOrderingServer.cjs") return { QrOrderingServer: class {
         start() { return Promise.resolve({ running: true }); }
         stop() { return Promise.resolve({ running: false }); }

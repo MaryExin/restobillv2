@@ -16,6 +16,7 @@ if ($requiresMutationAuthorization) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 if ($requiresMutationAuthorization) {
     require_once __DIR__ . "/pos_role_authorization.php";
 }
@@ -80,6 +81,8 @@ try {
         );
     }
 
+    posEnsureTables($pdo, ['tbl_pos_settings']);
+
     if ($method === "GET") {
         respond(true, "Discount ceiling loaded.", readDiscountCeiling($pdo));
     }
@@ -138,6 +141,8 @@ try {
     }
 
     respond(true, "Discount ceiling saved.", readDiscountCeiling($pdo));
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS discount ceiling error: " . $e->getMessage());
     respond(false, "Unable to process discount ceiling settings.", null, 500);

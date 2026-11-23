@@ -1,0 +1,68 @@
+QR ACCEPTANCE BACKEND HOTFIX — 19 NOVEMBER 2026
+
+Compatibility: supplied standalone Windows and Mac build 20261119012856.
+Both platforms' staged original PHP files and unchanged dependency were compared
+and have identical hashes. The original full installers were not rebuilt.
+
+INSPECTED STRUCTURE AND CODE
+CSV headers: database/tbl_pos_transactions.csv,
+database/tbl_pos_transactions_detailed.csv,
+database/tbl_main_activity_logs.csv, database/tbl_main_transaction_logs.csv.
+Audited Grumpy definitions: installer/schema/primary.sql and report.sql.
+Reviewed acceptance/save flow: backend/api/save_order.php,
+backend/src/QrOrderGateway.php and existing backend/src/PosBillAudit.php.
+Frontend payload reviewed: src/hooks/useQrOrders.js and QrOrdersInbox.jsx.
+order_id/category_code/unit_code/terminal_number align with the endpoint;
+no frontend changes were required.
+CSV samples were not used to infer required-column defaults or numeric types.
+
+EXACT PAYLOAD
+api/save_order.php — updated transaction header INSERT and bounded audit write.
+src/QrOrderGateway.php — updated acceptance audit write.
+src/PosOrderAudit.php — new shared bounded order-audit helper.
+src/PosBillAudit.php is an unchanged required dependency. Its installed hash is
+verified; this patch does not overwrite it. hotfix-manifest.json contains the
+exact original/new file hashes, dependency hash and supported build ID.
+
+ROOT CAUSES AND FIX
+1. Strict SQL rejected an omitted required Project_Code on an unpaid transaction
+   header. The INSERT now explicitly initializes the existing required project,
+   document-number, discount-count, totals/VAT, tender, void and refund fields
+   to the same empty/zero unpaid values used by the app's transaction flow.
+2. Full order/cart JSON exceeded tbl_main_activity_logs.values_of_data, which
+   is VARCHAR(255). Both acceptance paths now write a bounded valid JSON audit
+   summary and retain the complete order in its existing order tables.
+3. Actual business unit identifiers can be text. The legacy activity log uses
+   INT Unit_Code; the transaction log uses DOUBLE Unit_Code and INT User_ID.
+   The established audit compatibility helper supplies a numeric sentinel only
+   for those numeric log fields when necessary. Exact unit and actor identifiers
+   remain in the bounded JSON/transaction description. Order and transaction
+   business identifiers retain their exact values.
+
+No request/response or guest workflow changes. No new tables, ALTER statements,
+SQL-mode changes, data imports, credentials, account resets or database-name
+changes are included. .env and api/config.php are never replaced or executed
+by the patch engine. The database service is not stopped or modified.
+
+VALIDATION
+19 actual HTTP regression checks passed against disposable standalone databases
+with the supplied initial-data build; 104 PHP checks and 5 core-schema control-flow
+test groups passed. The HTTP cases cover accept, retries, additional orders,
+kitchen instructions, correct identity retention and intentional audit-failure
+rollback. Verification/qr-http-regression.json contains the test proof and
+fixed-source hashes. Its intentional failure is synthetic rollback coverage.
+
+Deployment engine: 38 isolated filesystem/rollback checks passed, including
+verified backups before replacement, configuration/data sentinel preservation,
+unchanged/stopped HTTP state, checksum refusal, restart failure rollback,
+incomplete-recovery refusal and idempotent reapplication. Archive tests verify
+the exact payload, proof binding, all entry hashes and Mac launcher permissions.
+PHP, JavaScript and shell syntax were checked. Windows guards were reviewed
+against the existing installer for service ConfigArgs, protected owner/DACLs,
+shared installer mutex and retained file ACLs.
+
+The native elevated Windows and Mac application commands have not been run on
+an installed store. No live database or live order was changed for validation.
+The platform scripts verify installation ownership before any replacement,
+back up original PHP files, restore them on failure, and restore HTTP only if
+it was originally running. Keep the displayed backup path and any error.

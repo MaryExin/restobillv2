@@ -6,6 +6,7 @@ header("Content-Type: application/json");
 date_default_timezone_set("Asia/Manila");
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/pos_report_mirror.php";
 require_once __DIR__ . "/../src/PosCurrentBillItems.php";
 
@@ -90,6 +91,8 @@ if ($categoryCode === "" || $unitCode === "") {
 }
 
 try {
+    posEnsureTables($pdo, [...POS_TRANSACTION_MIRROR_SOURCE_TABLES, 'tbl_pos_document_counters']);
+
     $pdo->beginTransaction();
 
     $transactionStmt = $pdo->prepare("
@@ -239,5 +242,6 @@ try {
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     error_log("POS mark-as-paid failed: " . $e->getMessage());
+    if ($e instanceof PosAutoSchemaException) respond(false, $e->getMessage(), 503);
     respond(false, "Unable to mark the transaction as paid.", 500);
 }

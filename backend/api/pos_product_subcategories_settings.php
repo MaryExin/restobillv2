@@ -14,6 +14,7 @@ if ($_SERVER["REQUEST_METHOD"] !== "GET") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 require_once __DIR__ . "/pos_role_authorization.php";
 
 if ($_SERVER["REQUEST_METHOD"] !== "GET") {
@@ -76,6 +77,7 @@ function saveSetting(PDO $pdo, bool $enabled): void
 }
 
 try {
+    posEnsureTables($pdo, ['tbl_pos_settings']);
     $method = $_SERVER["REQUEST_METHOD"];
 
     if ($method === "GET") {
@@ -93,6 +95,8 @@ try {
     }
 
     respond(true, "Product subcategories settings saved.", ["enable_subcategories" => readSetting($pdo)]);
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS product subcategories settings error: " . $e->getMessage());
     respond(false, "Unable to process product subcategory settings.", null, 500);

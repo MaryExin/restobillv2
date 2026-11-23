@@ -50,19 +50,24 @@ function isLocalClient(address = "") {
 }
 
 class QrOrderingServer {
-  constructor({ distDirectory, configPath, port = DEFAULT_PORT, networkInterfaces = os.networkInterfaces } = {}) {
+  constructor({ distDirectory, configPath, port = DEFAULT_PORT, networkInterfaces = os.networkInterfaces, resolveApiUrl = (value) => value } = {}) {
     this.distDirectory = path.resolve(distDirectory);
     this.configPath = configPath;
     this.port = port;
     this.networkInterfaces = networkInterfaces;
+    this.resolveApiUrl = resolveApiUrl;
     this.server = null;
     this.startPromise = null;
     this.config = null;
     this.error = "";
     this.rateLimits = new Map();
     if (configPath && fs.existsSync(configPath)) {
-      try { this.config = normalizeConfig(JSON.parse(fs.readFileSync(configPath, "utf8"))); }
-      catch { this.error = "Saved QR host settings could not be loaded. Run QR setup again."; }
+      try {
+        const saved = normalizeConfig(JSON.parse(fs.readFileSync(configPath, "utf8")));
+        this.config = normalizeConfig({ ...saved, apiUrl: this.resolveApiUrl(saved.apiUrl) });
+      } catch (error) {
+        this.error = error.message || "Saved QR host settings could not be loaded. Run QR setup again.";
+      }
     }
   }
 
@@ -81,7 +86,8 @@ class QrOrderingServer {
   }
 
   async configure(input) {
-    const config = normalizeConfig(input);
+    const requested = normalizeConfig(input);
+    const config = normalizeConfig({ ...requested, apiUrl: this.resolveApiUrl(requested.apiUrl) });
     if (this.configPath) {
       fs.mkdirSync(path.dirname(this.configPath), { recursive: true, mode: 0o700 });
       const temporaryPath = `${this.configPath}.tmp`;
@@ -189,7 +195,9 @@ class QrOrderingServer {
     if (!this.config) return this.json(response, 503, { success: false, message: "QR ordering is not set up yet. Please ask the cashier." });
     if (this.rateLimited(request, action)) return this.json(response, 429, { success: false, message: "Too many requests. Please wait a minute and try again." });
     const config = this.config;
-    const upstream = new URL(config.apiUrl);
+    let upstream;
+    try { upstream = new URL(this.resolveApiUrl(config.apiUrl)); }
+    catch (error) { return this.json(response, 503, { success: false, message: error.message || "The configured ordering backend is unavailable." }); }
     const scoped = { action, category_code: config.categoryCode, unit_code: config.unitCode };
     let body;
     if (action === "submit") {

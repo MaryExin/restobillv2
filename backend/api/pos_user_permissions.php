@@ -10,6 +10,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 
 // Fixed POS-only function list. Record-only for now -- nothing in the app
 // reads these to gate/hide buttons yet.
@@ -52,6 +53,7 @@ function readPermissions(PDO $pdo, string $userUuid): array
 }
 
 try {
+    posEnsureTables($pdo, ['tbl_pos_user_permissions']);
     $method = $_SERVER["REQUEST_METHOD"];
 
     if ($method === "GET") {
@@ -100,6 +102,8 @@ try {
     }
 
     respond(false, "Method not allowed.", null, 405);
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     respond(false, $e->getMessage(), null, 500);
 }

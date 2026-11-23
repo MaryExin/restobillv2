@@ -32,3 +32,6 @@ backend/.env.pos-developer
 *.sw?
 
 .vercel
+
+installer/cache/
+installer/stage/

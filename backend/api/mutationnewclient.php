@@ -56,9 +56,9 @@ try {
 
     $emailController = new EmailSendController();
 
-    $emailController->sendEmail("mail.exinnovph.com", "exinnovadmin@exinnovph.com",
+    $emailController->sendEmail(PosSmtpConfig::value("SMTP_HOST"), PosSmtpConfig::value("SMTP_USERNAME"),
 
-        "Exinnov@2024", "exinnovadmin@exinnovph.com", $email, "Inquiry",
+        PosSmtpConfig::value("SMTP_PASSWORD"), PosSmtpConfig::value("SMTP_FROM_ADDRESS"), $email, "Inquiry",
 
         "<html>
 

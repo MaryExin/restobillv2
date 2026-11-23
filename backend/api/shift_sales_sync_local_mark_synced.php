@@ -40,7 +40,7 @@ $sourceDatabase = new Database(
     $config['host'],
     $primaryDatabaseName,
     $config['user'],
-    $config['pass']
+    $config['pass'], 'mysql', '', (int)($config['port'] ?? 3306)
 );
 
 $user_gateway = new UserGateway($authDatabase);

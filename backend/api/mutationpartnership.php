@@ -141,10 +141,10 @@ $emailContent = "<html>
 
     $emailController = new EmailSendController();
     $emailController->sendEmail(
-        "mail.lightemsupport.com",
-        "accounts@lightemsupport.com",   
-        "LightemAccounts@2025",       
-        "accounts@lightemsupport.com",
+        PosSmtpConfig::value("SMTP_HOST"),
+        PosSmtpConfig::value("SMTP_USERNAME"),
+        PosSmtpConfig::value("SMTP_PASSWORD"),
+        PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
         $data["email"],
         "Lightem Partnership - Lightem Business Solution",
         $emailContent
@@ -228,16 +228,16 @@ $emaiBoardlContent = "<html>
 
 
 
- $cc = ['lenardparaiso8@gmail.com', 'maryexinnov@gmail.com', 'charliebpanao12@gmail.com' , 'delacruzjennelyn15@gmail.com' ,'jeremiah.richwell@outlook.com', 'bposarahjanegarcia@gmail.com', 'silverioj824@gmail.com', 'ofalsalordmichael@gmail.com', 'kim.lightemph@gmail.com', 'jhetprix2024@gmail.com'];
+ $cc = PosSmtpConfig::recipients("SMTP_BOARD_CC");
 
 
     $emailController = new EmailSendController();
     $emailController->sendEmailtoBoard(
-        "mail.lightemsupport.com",
-        "accounts@lightemsupport.com",   
-        "LightemAccounts@2025",       
-        "accounts@lightemsupport.com",
-        "accounts@lightemsupport.com",
+        PosSmtpConfig::value("SMTP_HOST"),
+        PosSmtpConfig::value("SMTP_USERNAME"),
+        PosSmtpConfig::value("SMTP_PASSWORD"),
+        PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
+        PosSmtpConfig::value("SMTP_BOARD_TO"),
         $cc,
         "Partnership Request by New Client",
         $emaiBoardlContent

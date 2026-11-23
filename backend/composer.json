@@ -1,0 +1,25 @@
+{
+  "name": "lightem/restobill-backend",
+  "description": "Restobill POS PHP API dependencies",
+  "type": "project",
+  "require": {
+    "php": "^8.2",
+    "ext-curl": "*",
+    "ext-gd": "*",
+    "ext-mbstring": "*",
+    "ext-mysqli": "*",
+    "ext-openssl": "*",
+    "ext-pdo_mysql": "*",
+    "vlucas/phpdotenv": "^5.3",
+    "phpmailer/phpmailer": "^6.8",
+    "phpoffice/phpspreadsheet": "^5.11"
+  },
+  "autoload": {
+    "psr-4": { "": "src/" }
+  },
+  "config": {
+    "platform": { "php": "8.2.4" },
+    "allow-plugins": false,
+    "sort-packages": true
+  }
+}

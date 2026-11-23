@@ -89,7 +89,7 @@ if (!$confirmaTionOTP) {
 
 $emailController = new EmailSendController();
 
-$emailController->sendEmail("mail.lightemsupport.com", "accounts@lightemsupport.com",
-    "LightemAccounts@2025", "accounts@lightemsupport.com", $username, "OTP Confirmation", "Your OTP: $otp");
+$emailController->sendEmail(PosSmtpConfig::value("SMTP_HOST"), PosSmtpConfig::value("SMTP_USERNAME"),
+    PosSmtpConfig::value("SMTP_PASSWORD"), PosSmtpConfig::value("SMTP_FROM_ADDRESS"), $username, "OTP Confirmation", "Your OTP: $otp");
 
 echo json_encode(["message" => "validationSuccess"]);

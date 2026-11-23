@@ -119,9 +119,9 @@ try {
 
     $emailController = new EmailSendController();
 
-    $emailController->sendEmail("mail.lightemsupport.com", "accounts@lightemsupport.com",
+    $emailController->sendEmail(PosSmtpConfig::value("SMTP_HOST"), PosSmtpConfig::value("SMTP_USERNAME"),
 
-        "LightemAccounts@2025", "accounts@lightemsupport.com", $email, "Password Reset",
+        PosSmtpConfig::value("SMTP_PASSWORD"), PosSmtpConfig::value("SMTP_FROM_ADDRESS"), $email, "Password Reset",
 
         "<html>
 

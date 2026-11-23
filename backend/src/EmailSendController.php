@@ -10,22 +10,9 @@ class EmailSendController
 
     public function sendEmail($host, $username, $password, $from, $to, $subject, $body)
     {
-        // Create a new PHPMailer instance
-        $mail = new PHPMailer(true);
+        $mail = PosSmtpConfig::createMailer($host, $username, $password, $from);
 
         try {
-            // Server settings
-            $mail->SMTPDebug = 0; // Set to 2 for debugging
-            $mail->isSMTP();
-            $mail->Host = $host;
-            $mail->SMTPAuth = true;
-            $mail->Username = $username;
-            $mail->Password = $password;
-            $mail->SMTPSecure = 'ssl'; // Change to 'ssl' for SSL encryption if needed
-            $mail->Port = 465;
-
-            // Recipients
-            $mail->setFrom($from);
             $mail->addAddress($to);
 
             // Email content
@@ -37,28 +24,15 @@ class EmailSendController
             $mail->send();
 
         } catch (Exception $e) {
-            echo json_encode(["message" => $e->getmessage()]);
+            throw new RuntimeException('Unable to send email. Check the private SMTP settings.', 503);
         }
     }
 
     public function sendEmailtoBoard($host, $username, $password, $from, $to, $cc, $subject, $body)
 {
-    // Create a new PHPMailer instance
-    $mail = new PHPMailer(true);
+    $mail = PosSmtpConfig::createMailer($host, $username, $password, $from);
 
     try {
-        // Server settings
-        $mail->SMTPDebug = 0; // Set to 2 for debugging
-        $mail->isSMTP();
-        $mail->Host = $host;
-        $mail->SMTPAuth = true;
-        $mail->Username = $username;
-        $mail->Password = $password;
-        $mail->SMTPSecure = 'ssl'; // Change to 'ssl' for SSL encryption if needed
-        $mail->Port = 465;
-
-        // Recipients
-        $mail->setFrom($from);
         $mail->addAddress($to);
 
         // Add CC recipients
@@ -80,7 +54,7 @@ class EmailSendController
         // Send the email
         $mail->send();
     } catch (Exception $e) {
-        echo json_encode(["message" => $e->getmessage()]);
+        throw new RuntimeException('Unable to send email. Check the private SMTP settings.', 503);
     }
 }
 

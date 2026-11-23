@@ -12,9 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 // 2. LOADING PHPMailer
-require_once __DIR__ . '/PHPMailer/src/Exception.php';
-require_once __DIR__ . '/PHPMailer/src/PHPMailer.php';
-require_once __DIR__ . '/PHPMailer/src/SMTP.php';
+require_once __DIR__ . '/bootstrap.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
@@ -54,17 +52,8 @@ if ($_SERVER["REQUEST_METHOD"] === 'POST') {
     fclose($f);
 
     // 4. CONFIGURE SMTP AND SEND
-    $mail = new PHPMailer(true);
     try {
-        $mail->isSMTP();
-        $mail->Host       = 'smtp.gmail.com';
-        $mail->SMTPAuth   = true;
-        $mail->Username   = 'veegalvez0@gmail.com'; 
-        $mail->Password   = 'bghw kbek vnnc mhab'; // Your Google App Password
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port       = 587;
-
-        $mail->setFrom('veegalvez0@gmail.com', 'CNC STA MARIA POS');
+        $mail = PosSmtpConfig::createMailer();
         $mail->addAddress($emailTo);
         if (!empty($emailCC)) $mail->addCC($emailCC);
 
@@ -81,8 +70,10 @@ if ($_SERVER["REQUEST_METHOD"] === 'POST') {
 
         $mail->send();
         echo json_encode(["status" => "success", "message" => "Report sent successfully!"]);
-    } catch (Exception $e) {
-        http_response_code(500);
-        echo json_encode(["status" => "error", "message" => "Mailer Error: " . $mail->ErrorInfo]);
+    } catch (Throwable $e) {
+        $notConfigured = $e instanceof RuntimeException && $e->getCode() === 503;
+        http_response_code($notConfigured ? 503 : 500);
+        echo json_encode(["status" => "error", "message" => $notConfigured
+            ? $e->getMessage() : "Unable to send the report email."]);
     }
 }

@@ -11,6 +11,7 @@ if (!in_array($_SERVER["REQUEST_METHOD"], ["GET", "POST"], true)) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 require_once __DIR__ . "/pos_role_authorization.php";
 require_once __DIR__ . "/pos_report_mirror.php";
 require_once __DIR__ . "/pos_report_initial_month_backfill.php";
@@ -128,6 +129,14 @@ try {
         "settings",
         "reportDatabase"
     );
+    posEnsureTables($pdo, ['tbl_pos_settings']);
+    [$schemaPrimaryDatabase, $schemaReportDatabase] = reportMirrorSettingsConfiguredDatabaseNames($config);
+    if (strcasecmp($schemaPrimaryDatabase, $schemaReportDatabase) !== 0) {
+        // Use a separate connection selecting the configured report database.
+        // No DDL is added to the backfill/payment transaction helpers.
+        $schemaReportPdo = getConfiguredReportPdo();
+        posEnsureTables($schemaReportPdo, ['tbl_pos_settings', 'tbl_pos_report_backfill_jobs'], 'report');
+    }
     $method = $_SERVER["REQUEST_METHOD"];
 
     if ($method === "GET") {
@@ -205,6 +214,8 @@ try {
     reportMirrorSettingsSaveSkipInterval($pdo, $reportDbName, $skipInterval);
 
     reportMirrorSettingsRespond(true, "Report mirror settings saved.", reportMirrorSettingsRead($pdo, $config));
+} catch (PosAutoSchemaException $e) {
+    reportMirrorSettingsRespond(false, $e->getMessage(), null, 503);
 } catch (InvalidArgumentException $e) {
     reportMirrorSettingsRespond(false, $e->getMessage(), null, 422);
 } catch (Throwable $e) {

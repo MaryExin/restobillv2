@@ -76,11 +76,16 @@ async function loadMain({ packaged = true, lock = true, network = true } = {}) {
     session: { defaultSession: { webRequest: { onHeadersReceived() {} } } },
     screen: {},
     dialog: {},
+    Menu: { getApplicationMenu: () => null, buildFromTemplate: () => ({ append() {} }), setApplicationMenu() {} },
+    MenuItem: class { constructor(options) { Object.assign(this, options); } },
+    shell: {},
   };
   vm.runInNewContext(mainSource, {
     require: (name) => {
       metrics.loaded.push(name);
       if (name === "electron") return electron;
+      if (name === "./standalone-routing.cjs") return require(path.join(electronDirectory, "standalone-routing.cjs"));
+      if (name === "./system-updater.cjs") return { registerSystemUpdater: () => ({ check: async () => { metrics.updateChecked = true; } }) };
       if (name === "./qrOrderingServer.cjs") return { QrOrderingServer: class {
         start() { metrics.qrStarted = true; return Promise.resolve({ running: true }); }
         stop() { metrics.qrStopped = true; return Promise.resolve({ running: false }); }

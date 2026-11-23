@@ -16,6 +16,8 @@ if ($requiresMutationAuthorization) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
+require_once __DIR__ . "/pos_legacy_optional_tables.php";
 if ($requiresMutationAuthorization) {
     require_once __DIR__ . "/pos_role_authorization.php";
 }
@@ -62,12 +64,14 @@ function fetchMappings(PDO $pdo)
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
-function respondFullState(PDO $pdo, $message = "OK")
+function respondFullState(PDO $pdo, $message = "OK", ?bool $mappingAvailable = null)
 {
+    $mappingAvailable ??= posLegacyOptionalTableAvailable($pdo, 'tbl_pos_discount_type_sales_type');
     respond(true, $message, [
         "discount_types" => fetchDiscountTypes($pdo),
         "sales_types" => fetchActiveSalesTypes($pdo),
-        "mappings" => fetchMappings($pdo),
+        "mappings" => $mappingAvailable ? fetchMappings($pdo) : [],
+        "custom_discount_setup_available" => $mappingAvailable,
     ]);
 }
 
@@ -109,15 +113,19 @@ try {
         );
     }
 
+    posEnsureTables($pdo, ['lkp_discount_type', 'lkp_sales_type', 'tbl_pos_discount_type_sales_type']);
+    $mappingAvailable = posLegacyOptionalTableAvailable($pdo, 'tbl_pos_discount_type_sales_type');
+
     if ($method === "GET") {
         $salesTypeId = trim((string)($_GET["sales_type_id"] ?? ""));
         $salesTypeDescription = trim((string)($_GET["sales_type_description"] ?? ""));
         if ($salesTypeId !== "" || $salesTypeDescription !== "") {
             respond(true, "Active discount types loaded.", [
-                "discount_types" => fetchActiveTypesForSalesType($pdo, $salesTypeId, $salesTypeDescription),
+                "discount_types" => $mappingAvailable ? fetchActiveTypesForSalesType($pdo, $salesTypeId, $salesTypeDescription) : [],
+                "custom_discount_setup_available" => $mappingAvailable,
             ]);
         }
-        respondFullState($pdo);
+        respondFullState($pdo, "OK", $mappingAvailable);
     }
 
     if ($method !== "POST") {
@@ -298,6 +306,8 @@ try {
     }
 
     respond(false, "Unknown action.", null, 400);
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS discount type error: " . $e->getMessage());
     respond(false, "Unable to process discount type settings.", null, 500);

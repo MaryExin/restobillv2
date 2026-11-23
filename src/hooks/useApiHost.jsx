@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { parseIpConfigText } from "../utils/parseIpConfig";
+import { readStandaloneRoutingConfig } from "../utils/standaloneFetch";
 
 const normalizeHost = (s) =>
   String(s || "")
@@ -20,6 +21,11 @@ const loadApiHost = () => {
 
   apiHostPromise = (async () => {
     try {
+      const standalone = await readStandaloneRoutingConfig();
+      if (standalone.enabled) {
+        cachedApiHost = normalizeHost(standalone.origin);
+        return cachedApiHost;
+      }
       // EXE: read editable resources/ip.txt via Electron preload.
       if (window.appConfig?.getApiHost) {
         cachedApiHost = normalizeHost(await window.appConfig.getApiHost());

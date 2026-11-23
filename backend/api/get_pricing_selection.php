@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . "/cors.php";
 require_once __DIR__ . "/../src/PosProductSearch.php";
+require_once __DIR__ . "/../src/PosSalesTypePricing.php";
 
 /**
  * PRICING SELECTION API
@@ -24,7 +25,7 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 $config = require __DIR__ . "/config.php";
 
 try {
-    $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}";
+    $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}" . ";port=" . (int)($config['port'] ?? 3306);
     $pdo = new PDO($dsn, $config['user'], $config['pass'], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
@@ -87,41 +88,14 @@ try {
     /* ------------------------------
         4. GET SALES TYPE ID
     ------------------------------ */
-    $sqlSalesType = "SELECT sales_type_id
-                     FROM lkp_sales_type
-                     WHERE description = :sales_type_desc
-                     LIMIT 1";
-    $stmtSalesType = $pdo->prepare($sqlSalesType);
-    $stmtSalesType->execute([
-        ":sales_type_desc" => $sales_type_desc
-    ]);
-    $salesTypeRow = $stmtSalesType->fetch();
-
-    if (!$salesTypeRow) {
-        http_response_code(404);
-        echo json_encode([
-            "status" => "error",
-            "message" => "Sales type not found."
-        ]);
+    try {
+        $pricingRow = posFindSalesTypePricing($pdo, $unit_code, $sales_type_desc);
+    } catch (RuntimeException $error) {
+        if ($error->getCode() !== 409) throw $error;
+        http_response_code(409);
+        echo json_encode(["status" => "error", "message" => $error->getMessage()]);
         exit;
     }
-
-    $sales_type_id = $salesTypeRow["sales_type_id"];
-
-    /* ------------------------------
-        5. GET PRICING CATEGORY
-    ------------------------------ */
-    $sqlPricingCategory = "SELECT pricing_category
-                           FROM tbl_pricing_by_sales_type
-                           WHERE busunitcode = :unit_code
-                             AND sales_type_id = :sales_type_id
-                           LIMIT 1";
-    $stmtPricingCategory = $pdo->prepare($sqlPricingCategory);
-    $stmtPricingCategory->execute([
-        ":unit_code" => $unit_code,
-        ":sales_type_id" => $sales_type_id
-    ]);
-    $pricingRow = $stmtPricingCategory->fetch();
 
     if (!$pricingRow) {
         http_response_code(404);
@@ -132,6 +106,7 @@ try {
         exit;
     }
 
+    $sales_type_id = $pricingRow["sales_type_id"];
     $pricing_category = $pricingRow["pricing_category"];
 
     /* ------------------------------

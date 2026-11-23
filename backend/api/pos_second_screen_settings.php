@@ -16,6 +16,7 @@ if ($requiresMutationAuthorization) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 if ($requiresMutationAuthorization) {
     require_once __DIR__ . "/pos_role_authorization.php";
 }
@@ -62,6 +63,7 @@ function saveAnnouncement(PDO $pdo, string $text): void
 try {
     // ── GET: read announcement ────────────────────────────────────────────────
     if ($method === "GET") {
+        posEnsureTables($pdo, ['pos_settings']);
         respond(true, "OK.", ["announcement" => readAnnouncement($pdo)]);
     }
 
@@ -149,6 +151,7 @@ try {
                 "secondScreen"
             );
 
+            posEnsureTables($pdo, ['pos_settings']);
             $text = trim((string)$body["announcement"]);
             if (mb_strlen($text) > 500) {
                 respond(false, "Announcement must be 500 characters or less.", null, 422);
@@ -162,6 +165,8 @@ try {
 
     respond(false, "Method not allowed.", null, 405);
 
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS second screen settings error: " . $e->getMessage());
     respond(false, "Unable to process second screen settings.", null, 500);

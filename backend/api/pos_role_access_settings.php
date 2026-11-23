@@ -11,6 +11,7 @@ if (!in_array($_SERVER["REQUEST_METHOD"], ["GET", "POST"], true)) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 require_once __DIR__ . "/pos_role_authorization.php";
 
 const POS_ROLE_ACCESS_CATEGORY = "Security";
@@ -415,63 +416,7 @@ function normalizeRoleAccessConfig($input): array
 
 function ensureRoleAccessTables(PDO $pdo): void
 {
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS `tbl_pos_roles` (
-          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-          `role_key` VARCHAR(80) NOT NULL,
-          `role_value` VARCHAR(64) NOT NULL,
-          `role_name` VARCHAR(100) NOT NULL,
-          `role_tokens_json` TEXT NULL,
-          `is_system` TINYINT(1) NOT NULL DEFAULT 0,
-          `is_active` TINYINT(1) NOT NULL DEFAULT 1,
-          `sort_order` INT NOT NULL DEFAULT 0,
-          `created_by` VARCHAR(80) DEFAULT NULL,
-          `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-          PRIMARY KEY (`id`),
-          UNIQUE KEY `uq_tbl_pos_roles_role_key` (`role_key`),
-          UNIQUE KEY `uq_tbl_pos_roles_role_value` (`role_value`),
-          KEY `idx_tbl_pos_roles_active` (`is_active`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-    ");
-
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS `tbl_pos_permissions` (
-          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-          `permission_group` VARCHAR(60) NOT NULL,
-          `permission_key` VARCHAR(80) NOT NULL,
-          `permission_name` VARCHAR(120) NOT NULL,
-          `description` VARCHAR(255) DEFAULT NULL,
-          `is_locked` TINYINT(1) NOT NULL DEFAULT 0,
-          `is_developer_only` TINYINT(1) NOT NULL DEFAULT 0,
-          `is_active` TINYINT(1) NOT NULL DEFAULT 1,
-          `sort_order` INT NOT NULL DEFAULT 0,
-          `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-          PRIMARY KEY (`id`),
-          UNIQUE KEY `uq_tbl_pos_permissions_key` (`permission_group`, `permission_key`),
-          KEY `idx_tbl_pos_permissions_active` (`is_active`),
-          KEY `idx_tbl_pos_permissions_group` (`permission_group`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-    ");
-
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS `tbl_pos_role_permissions` (
-          `role_id` INT UNSIGNED NOT NULL,
-          `permission_id` INT UNSIGNED NOT NULL,
-          `can_access` TINYINT(1) NOT NULL DEFAULT 0,
-          `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-          PRIMARY KEY (`role_id`, `permission_id`),
-          KEY `idx_tbl_pos_role_permissions_permission` (`permission_id`),
-          CONSTRAINT `fk_tbl_pos_role_permissions_role`
-            FOREIGN KEY (`role_id`) REFERENCES `tbl_pos_roles` (`id`)
-            ON DELETE CASCADE ON UPDATE CASCADE,
-          CONSTRAINT `fk_tbl_pos_role_permissions_permission`
-            FOREIGN KEY (`permission_id`) REFERENCES `tbl_pos_permissions` (`id`)
-            ON DELETE CASCADE ON UPDATE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
-    ");
+    posEnsureTables($pdo, ['tbl_pos_roles', 'tbl_pos_permissions', 'tbl_pos_role_permissions']);
 }
 
 function tableExists(PDO $pdo, string $tableName): bool
@@ -1080,6 +1025,8 @@ try {
     respond(true, "Role access settings saved.", $saved);
 } catch (InvalidArgumentException $e) {
     respond(false, $e->getMessage(), null, 422);
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS role access error: " . $e->getMessage());
     respond(false, "Unable to process role access settings.", null, 500);

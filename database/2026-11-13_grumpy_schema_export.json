@@ -1,0 +1,68 @@
+{
+  "formatVersion": 1,
+  "mode": "fresh-empty",
+  "auditedOn": "2026-11-13",
+  "source": {
+    "kind": "read-only SHOW CREATE TABLE and information_schema metadata",
+    "primaryDatabase": "grumpyjoe_pos",
+    "primaryTableCount": 82,
+    "reportDatabase": "grumpyjoe_pos_report",
+    "reportTableCount": 81
+  },
+  "destination": {
+    "primaryDatabase": "User chooses during installation; select the desired empty database before manual import.",
+    "reportDatabase": "reports_database"
+  },
+  "exports": {
+    "primary": {
+      "file": "2026-11-13_grumpy_primary_schema.sql",
+      "sha256": "c4c1d0417b8046ae9f0d7f49ec4dc140d8b9d7c4e6f1456a86ca9a676f0ab525",
+      "tableCount": 82,
+      "statementCount": 82
+    },
+    "report": {
+      "file": "2026-11-13_reports_database_schema.sql",
+      "sha256": "8113d832dd695c707754c1c06f0cb2e19a9d81466db56126c4f74cd9e732bab4",
+      "tableCount": 84,
+      "statementCount": 85
+    }
+  },
+  "excluded": [
+    "application rows",
+    "customer or store data",
+    "credentials and users",
+    "triggers and routines",
+    "database creation and selection",
+    "grants",
+    "original AUTO_INCREMENT positions"
+  ],
+  "preserved": [
+    "column types, nullability, defaults and indexes",
+    "existing table engines and collations",
+    "generated product-group column"
+  ],
+  "reviewedAdditionsToLiveReport": [
+    "tbl_pos_qr_hosts",
+    "tbl_pos_qr_orders",
+    "tbl_pos_qr_order_items",
+    "tbl_pos_transactions_detailed.item_instruction"
+  ],
+  "installerDefaults": "No defaults are included in these schema-only exports. The installer separately creates generic setup, administrator access, application permissions and five dining tables.",
+  "olderInstallerDifferences": {
+    "primaryAddedTables": [
+      "tbl_pos_product_groups",
+      "tbl_pos_product_group_aliases",
+      "tbl_pos_product_group_selections",
+      "tbl_pos_product_group_sizes",
+      "tbl_pos_product_group_size_components",
+      "tbl_pos_product_group_size_prices"
+    ],
+    "reportAlsoAddedTables": [
+      "tbl_pos_developer_account",
+      "tbl_pos_permissions",
+      "tbl_pos_roles",
+      "tbl_pos_role_permissions"
+    ],
+    "reportColumnTypeAligned": "tbl_pos_transactions.ID: DOUBLE NOT NULL AUTO_INCREMENT, matching live Grumpy report schema. Existing installed columns are not altered by additive feature upgrades."
+  }
+}

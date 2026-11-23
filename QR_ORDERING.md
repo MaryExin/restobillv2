@@ -4,7 +4,7 @@ The installed Restobill desktop app hosts the customer menu on TCP port **8787**
 
 ## Prepare the POS computer
 
-Keep the existing PHP web server and MySQL service running on the POS computer. The Electron installer packages the ordering website and local HTTP host; **PHP and MySQL still need the existing backend installation**. Configure those existing services to start with the computer if they should be available after every restart.
+Keep the PHP web server and database service running on the POS computer. The full standalone installer includes those services. A frontend-only Electron installer packages the ordering website and local HTTP host and uses a separately installed PHP/MySQL backend. Configure separately installed services to start with the computer if they should be available after every restart.
 
 Serve the updated `backend/` files through the normal POS API location. Keep the database connection in `backend/api/config.php` and the existing authentication environment configured. The authenticated QR actions require the same valid `SECRET_KEY`, environment loader and staff session as the other secured POS endpoints.
 
@@ -22,9 +22,23 @@ LOCAL: http://localhost
 
 Use the actual existing local API host or path if your installation differs. Phones use the generated Wi-Fi link, so they do not need a copy of `ip.txt`, database credentials or access tokens. They communicate through the POS host rather than connecting directly to MySQL.
 
-## Apply the database update
+## Prepare the required database tables
 
-Use the database already configured for this POS. The examples below use `db_cnc_pos`; replace the database and `YOUR_DB_USER` when deploying elsewhere. Run commands from the project root. `-p` prompts for the database password.
+After a signed-in POS account passes its transaction permission and branch checks,
+the QR API creates any missing `tbl_pos_qr_hosts`, `tbl_pos_qr_orders`, and
+`tbl_pos_qr_order_items` tables automatically. All three use InnoDB and
+`utf8mb4_general_ci`, and newly created order tables include continuation support.
+The configured database account needs CREATE permission for this first use.
+Deploy `api/pos_auto_schema.php` and the complete `src/pos-schema/` directory
+with the rest of the backend.
+
+A public phone request cannot initialize host authorization. Open the POS and
+complete QR setup first. Once its host token is verified, a public request may
+create missing order storage. Existing tables, host tokens, orders, and other
+records are preserved. Automatic setup never adds columns, converts existing
+table engines, seeds accounts, or resets a database.
+
+An older existing table can still need a column migration. Use the database already configured for this POS. The examples below use `db_cnc_pos`; replace the database and `YOUR_DB_USER` when deploying elsewhere. Run commands from the project root. `-p` prompts for the database password.
 
 First, these read-only checks confirm the selected schema, transaction table engines and whether per-item notes already exist:
 
@@ -50,11 +64,18 @@ FROM information_schema.COLUMNS
 WHERE TABLE_SCHEMA = DATABASE()
   AND TABLE_NAME = 'tbl_pos_transactions_detailed'
   AND COLUMN_NAME = 'item_instruction';
+
+SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME = 'tbl_pos_qr_orders'
+  AND COLUMN_NAME = 'continuation_order_id';
 ```
 
 The existing transaction, counter and log tables must use InnoDB for acceptance and rollback to remain atomic. Leave unrelated table structure unchanged.
 
-After exiting the MySQL prompt, create the QR tables:
+If automatic creation is unavailable, an administrator can create the missing QR
+tables manually after exiting the MySQL prompt:
 
 ```sh
 mysql -u YOUR_DB_USER -p db_cnc_pos < database/2026-11-12_qr_ordering.sql
@@ -62,7 +83,8 @@ mysql -u YOUR_DB_USER -p db_cnc_pos < database/2026-11-12_qr_ordering.sql
 
 The migration contains the complete `CREATE TABLE IF NOT EXISTS` commands for `tbl_pos_qr_hosts`, `tbl_pos_qr_orders` and `tbl_pos_qr_order_items`, all using InnoDB and `utf8mb4_general_ci`.
 
-For table availability and additional orders, also apply the idempotent continuation migration:
+If `tbl_pos_qr_orders` already existed but its continuation-column check returned
+no row, apply the idempotent continuation migration:
 
 ```sh
 mysql -u YOUR_DB_USER -p db_cnc_pos < database/2026-11-13_qr_order_continuation.sql
@@ -70,7 +92,7 @@ mysql -u YOUR_DB_USER -p db_cnc_pos < database/2026-11-13_qr_order_continuation.
 
 This adds only nullable `tbl_pos_qr_orders.continuation_order_id` (`CHAR(36)`, `utf8mb4_general_ci`); it does not create another table or change existing orders.
 
-**Only if the column check returned no row**, apply the existing item-note migration once:
+**Only if the item-instruction column check returned no row**, apply the existing item-note migration once:
 
 ```sh
 mysql -u YOUR_DB_USER -p db_cnc_pos < database/2026-10-21_pos_order_item_instruction.sql
@@ -126,7 +148,8 @@ Guest order notes and individual item instructions are retained. Menu/cart amoun
 | Phone cannot open the link | POS app is open, computer is awake, correct LAN address, same reachable Wi-Fi, private firewall access to 8787, router isolation. |
 | Port is already in use | Close the other process using 8787, then use **Reconnect ordering server**. |
 | Database service unavailable | Existing PHP/MySQL services, configured local API host and backend files. |
-| Database update required | QR migration and the `item_instruction` column in the same database used by the backend. |
+| Unable to create required tables | Database account CREATE permission, complete `src/pos-schema/` catalog, or administrator import of the supplied create-only SQL. |
+| Database update required | Missing columns in existing tables, including QR `continuation_order_id` and POS `item_instruction`; apply the reviewed migrations to the configured database. |
 | No menu items | Active products, branch assignments and configured sales-type prices in the local database. |
 | Acceptance requires an open shift | Open a shift for the selected branch and terminal. |
 | Missing customer-page changes | Run `npm run build` again and reload the phone page. |
@@ -137,9 +160,18 @@ Useful automated checks:
 node --test electron/__tests__/*.test.cjs
 node --test src/utils/__tests__/printQrOrder.test.mjs src/utils/__tests__/qrOrderDraft.test.mjs
 php backend/tests/qr_ordering_test.php
+# macOS, with the bundled standalone runtime cache available:
+python3 backend/tests/run_qr_auto_schema_test.py
 ```
 
-The MySQL integration suite is opt-in and creates a disposable database from local table structures. See `backend/tests/qr_order_mysql_integration_test.php` for its environment variables before running it. Automated tests do not verify the restaurant router, a real phone or a physical printer; perform one end-to-end check on the actual installation.
+The automatic-schema HTTP suite starts disposable PHP/MariaDB services, denies
+XAMPP access, and tests authorization, missing-table creation, existing-data
+preservation, and missing CREATE permission. It removes its fixtures afterward.
+The separate order integration suite is opt-in and creates a disposable database
+from local table structures; see `backend/tests/qr_order_mysql_integration_test.php`
+for its environment variables. Automated tests do not verify the restaurant
+router, a real phone or a physical printer; perform one end-to-end check on the
+actual installation.
 
 ## Implementation files
 
@@ -150,6 +182,8 @@ The host implementation was based on inspected `electron/main.cjs`, `electron/pr
 | `electron/qrOrderingServer.cjs`, `electron/main.cjs`, `electron/preload.cjs` | Automatic Wi-Fi host, private persisted setup, safe public proxy and operator controls. |
 | `electron/__tests__/qrOrderingServer.test.cjs`, existing Electron test mocks | Network, file-access, proxy, startup/shutdown and trusted-window checks. |
 | `backend/api/qr-ordering.php`, `backend/src/QrOrderGateway.php`, `backend/api/save_order.php` | Public order intake, authenticated review and reuse of normal POS transaction saving. |
+| `backend/api/pos_auto_schema.php`, `backend/src/pos-schema/` | Authorized creation of missing reviewed tables before order transactions begin. |
+| `backend/tests/run_qr_auto_schema_test.py`, `backend/tests/qr_auto_schema_fixture.php` | Isolated HTTP/database checks for QR table initialization and preservation. |
 | `database/2026-11-12_qr_ordering.sql` | Pending-order, item and host tables. |
 | `.env`, `src/hooks/useQrOrders.js`, `src/hooks/useQrGuestApi.js` | Endpoint configuration, cashier queue and same-origin guest requests. |
 | `src/App.jsx`, `src/pages/QrOrderingPage.jsx`, `src/components/QrOrdering/` | Guest ordering route, menu/cart, status, cashier inbox and downloadable table QR codes. |

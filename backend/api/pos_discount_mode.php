@@ -16,6 +16,7 @@ if ($requiresMutationAuthorization) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 if ($requiresMutationAuthorization) {
     require_once __DIR__ . "/pos_role_authorization.php";
 }
@@ -73,6 +74,8 @@ try {
         );
     }
 
+    posEnsureTables($pdo, ['tbl_pos_settings']);
+
     if ($method === "GET") {
         respond(true, "OK", ["discount_mode" => readDiscountMode($pdo)]);
     }
@@ -91,6 +94,8 @@ try {
     upsertSetting($pdo, DISCOUNT_MODE_CATEGORY, DISCOUNT_MODE_DESCRIPTION, $mode);
     respond(true, "Discount mode saved.", ["discount_mode" => $mode]);
 
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS discount mode error: " . $e->getMessage());
     respond(false, "Unable to process discount mode settings.", null, 500);

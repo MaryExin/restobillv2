@@ -1,13 +1,15 @@
+import { standaloneFetch } from "../utils/standaloneFetch";
+import { readApiJsonResponse } from "../utils/apiJsonResponse";
 import { useQuery } from "@tanstack/react-query";
 
 const fetchData = async (url) => {
-  const res = await fetch(url, {
+  const res = await standaloneFetch(url, {
     method: "GET",
     headers: {
       Authorization: "Bearer " + localStorage.getItem("access_token"),
     },
   });
-  return res.json();
+  return readApiJsonResponse(res);
 };
 
 const useCustomQuery = (urls, qkey) =>

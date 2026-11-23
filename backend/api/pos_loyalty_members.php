@@ -16,6 +16,7 @@ if ($requiresMutationAuthorization) {
 }
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 if ($requiresMutationAuthorization) {
     require_once __DIR__ . "/pos_role_authorization.php";
 }
@@ -102,6 +103,8 @@ try {
         );
     }
 
+    posEnsureTables($pdo, ['lkp_loyalty_cs_name', 'tbl_pos_settings']);
+
     if ($method === "GET") {
         $search = $_GET["search"] ?? "";
         respond(true, "Loyalty members loaded.", listMembers($pdo, $search));
@@ -184,6 +187,8 @@ try {
     $newRow = $newRowStmt->fetch(PDO::FETCH_ASSOC);
 
     respond(true, "Customer registered.", mapMemberRow($newRow), 201);
+} catch (PosAutoSchemaException $e) {
+    respond(false, $e->getMessage(), null, 503);
 } catch (Throwable $e) {
     error_log("POS loyalty members error: " . $e->getMessage());
     respond(false, "Unable to process loyalty members.", null, 500);

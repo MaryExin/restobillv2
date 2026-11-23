@@ -1,7 +1,8 @@
+import { standaloneFetch } from "../utils/standaloneFetch";
 import { useMutation } from "@tanstack/react-query";
 
 const customMutation = async (url, dataObj, requestMethod) => {
-  const response = await fetch(url, {
+  const response = await standaloneFetch(url, {
     method: requestMethod,
     headers: {
       "Content-Type": "application/json",

@@ -6,7 +6,12 @@ const {
   session,
   screen,
   dialog,
+  Menu,
+  MenuItem,
+  shell,
 } = require("electron");
+const { registerSystemUpdater } = require("./system-updater.cjs");
+const { readStandaloneRoutingConfig, addConfiguredOriginToCsp, resolveStandaloneQrApiUrl } = require("./standalone-routing.cjs");
 
 const { spawn } = require("child_process");
 const net = require("net");
@@ -236,6 +241,24 @@ function getPrinterConfigMap() {
 
 function getIpConfigMap() {
   return parsePrinterConfigMap(readTextFileSafe(getIpFilePath()));
+}
+
+let packagedRuntimeMarker;
+function getStandaloneRoutingConfig() {
+  if (packagedRuntimeMarker === undefined) {
+    packagedRuntimeMarker = app.isPackaged
+      ? readTextFileSafe(path.join(__dirname, "..", "dist", "index.html"))
+        .match(/<meta\s+name=["']lightem-runtime["']\s+content=["']([^"']+)["']/i)?.[1] || ""
+      : "";
+  }
+  return readStandaloneRoutingConfig({
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    packageName: require(path.join(__dirname, "..", "package.json")).name,
+    runtimeMarker: packagedRuntimeMarker,
+    metadataPath: path.join(process.resourcesPath, "system-release.json"),
+    getLocalOrigin: () => getIpConfigMap().LOCAL,
+  });
 }
 
 function readJsonFileSafe(filePath, fallback = {}) {
@@ -2428,6 +2451,7 @@ app.whenReady().then(() => {
   qrOrderingServer = new QrOrderingServer({
     distDirectory: path.join(__dirname, "..", "dist"),
     configPath: path.join(app.getPath("userData"), "config", "qr-ordering.json"),
+    resolveApiUrl: (value) => resolveStandaloneQrApiUrl(value, getStandaloneRoutingConfig()),
   });
   // Start independently of the window. Persisted setup reconnects on every POS launch.
   void qrOrderingServer.start();
@@ -2520,6 +2544,8 @@ app.whenReady().then(() => {
       nextCsp +=
         "; connect-src 'self' https: http://localhost http://127.0.0.1 http://192.168.10.11 ws: wss:";
     }
+
+    nextCsp = addConfiguredOriginToCsp(nextCsp, getStandaloneRoutingConfig());
 
     callback({
       responseHeaders: {
@@ -4876,8 +4902,12 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.handle("get-standalone-backend", () => getStandaloneRoutingConfig());
+
   ipcMain.handle("get-api-host", () => {
     try {
+      const standalone = getStandaloneRoutingConfig();
+      if (standalone.enabled) return standalone.origin;
       const ipPath = getIpFilePath();
       console.log("Reading ip.txt from:", ipPath);
       const map = getIpConfigMap();
@@ -5559,6 +5589,20 @@ app.whenReady().then(() => {
   });
 
   createWindow();
+  const systemUpdater = registerSystemUpdater({ app, dialog, shell, BrowserWindow });
+  const menu = Menu.getApplicationMenu() || Menu.buildFromTemplate([
+    { role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
+  ]);
+  menu.append(new MenuItem({
+    label: "System updates",
+    submenu: [{
+      label: "Check for updates…",
+      accelerator: "CmdOrCtrl+Shift+U",
+      click: () => { void systemUpdater.check({ interactive: true }); },
+    }],
+  }));
+  Menu.setApplicationMenu(menu);
+  void systemUpdater.check();
 });
 
 app.on("activate", () => {

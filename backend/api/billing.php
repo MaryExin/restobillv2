@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/cors.php";
 
 /**
@@ -42,13 +43,13 @@ $productGroupsPath = dirname(__DIR__) . '/src/PosOrderProductGroups.php';
 if (is_file($productGroupsPath)) require_once $productGroupsPath;
 
 try {
-    $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}";
+    $dsn = "mysql:host={$config['host']};dbname={$config['db']};charset={$config['charset']}" . ";port=" . (int)($config['port'] ?? 3306);
     $pdo = new PDO($dsn, $config['user'], $config['pass'], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
     ]);
 } catch (Throwable $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "status" => "error",
         "message" => "Connection failed: " . $e->getMessage()
@@ -336,6 +337,8 @@ try {
     }
 
     $billingCharges = $hasBillingCharges ? posNormalizeBillingCharges($input['billing_charges']) : [];
+
+    posEnsureTables($pdo, [...POS_TRANSACTION_MIRROR_SOURCE_TABLES, 'tbl_pos_settings', 'tbl_pos_document_counters', 'tbl_main_activity_logs', 'tbl_main_transaction_logs']);
 
     $discountCeiling = getDiscountCeiling($pdo);
     if ($discountCeiling > 0 && $discount > $discountCeiling) {
@@ -933,7 +936,7 @@ try {
         $pdo->rollBack();
     }
 
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode([
         "status" => "error",
         "message" => $e->getMessage()

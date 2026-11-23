@@ -20,6 +20,24 @@ if ($_SERVER["REQUEST_METHOD"] !== "GET" && $_SERVER["REQUEST_METHOD"] !== "POST
 header("Content-Type: application/json; charset=utf-8");
 
 try {
+    $remoteSetting = static function (string $name): string {
+        $value = $_ENV[$name] ?? getenv($name);
+        if ($value === false || $value === null) return "";
+        return $name === "REMOTE_TRANSACTIONS_DB_PASS" ? (string)$value : trim((string)$value);
+    };
+    $remoteHost = $remoteSetting("REMOTE_TRANSACTIONS_DB_HOST");
+    $remoteName = $remoteSetting("REMOTE_TRANSACTIONS_DB_NAME");
+    $remoteUser = $remoteSetting("REMOTE_TRANSACTIONS_DB_USER");
+    $remotePassword = $remoteSetting("REMOTE_TRANSACTIONS_DB_PASS");
+    $remotePort = filter_var($remoteSetting("REMOTE_TRANSACTIONS_DB_PORT") ?: "3306", FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1, "max_range" => 65535]]);
+    if ($remoteHost === "" || $remoteName === "" || $remoteUser === "" || $remotePassword === "" ||
+        $remotePort === false || strpbrk($remoteHost . $remoteName, ";\0\r\n") !== false) {
+        http_response_code(503);
+        echo json_encode(["success" => false, "message" => "Remote transaction loading is not configured on this server."]);
+        exit;
+    }
+
     // MAIN DATABASE
     $database = new Database(
         $_ENV["DB_HOST"],
@@ -31,14 +49,14 @@ try {
     $pdo = $database->getConnection();
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-    // SECOND DATABASE
+    // Optional remote transaction sink. Credentials stay in the private .env.
     $cloudPdo = new PDO(
-        "mysql:host=35.213.163.100;dbname=dbrxht3ymgg1pi;charset=utf8mb4",
-        "u27ovgaqykbwl",
-        "LightemSystems@2025",
-        [   
+        "mysql:host={$remoteHost};port={$remotePort};dbname={$remoteName};charset=utf8mb4",
+        $remoteUser,
+        $remotePassword,
+        [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]
     );
 
@@ -159,7 +177,7 @@ try {
     http_response_code(500);
     echo json_encode([
         "success" => false,
-        "message" => "System Error: " . $e->getMessage()
+        "message" => "Unable to load the transaction into the remote database. Check the server configuration."
     ]);
     exit;
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . "/pdo.php";
+require_once __DIR__ . "/pos_auto_schema.php";
 require __DIR__ . "/bootstrap.php";
 
 // Initialize CORS
@@ -10,7 +11,7 @@ $corsPolicy = new CorsPolicy();
 $corsPolicy->cors();
 
 // Security / Auth
-$database = new Database($config["host"], $config["db"], $config["user"], $config["pass"]);
+$database = new Database($config["host"], $config["db"], $config["user"], $config["pass"], 'mysql', '', (int)($config['port'] ?? 3306));
 $user_gateway = new UserGateway($database);
 $codec = new JWTCodec($_ENV["SECRET_KEY"]);
 $auth = new Auth($user_gateway, $codec);
@@ -25,6 +26,7 @@ $id = $_GET["id"] ?? null;
 
 // Handle API Logic
 try {
+    posEnsureTables($pdo, ['tbl_pos_printers']);
     if ($method === "GET") {
         $stmt = $pdo->query("SELECT * FROM tbl_pos_printers WHERE deletestatus = 'Active' ORDER BY sequence_order ASC");
         echo json_encode($stmt->fetchAll());
@@ -91,6 +93,6 @@ try {
         echo json_encode(["message" => "Method not allowed"]);
     }
 } catch (Exception $e) {
-    http_response_code(500);
+    http_response_code($e instanceof PosAutoSchemaException ? 503 : 500);
     echo json_encode(["message" => $e->getMessage()]);
 }

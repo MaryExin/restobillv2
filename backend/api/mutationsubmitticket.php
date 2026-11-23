@@ -76,10 +76,10 @@ try {
 
     $emailController = new EmailSendController();
     $emailController->sendEmail(
-        "mail.lightemsupport.com",
-        "accounts@lightemsupport.com",   
-        "LightemAccounts@2025",       
-        "accounts@lightemsupport.com",
+        PosSmtpConfig::value("SMTP_HOST"),
+        PosSmtpConfig::value("SMTP_USERNAME"),
+        PosSmtpConfig::value("SMTP_PASSWORD"),
+        PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
         $row["email"],
         "{$row["fullName"]} submitted Ticket",
         $emailContent
@@ -121,16 +121,14 @@ try {
 
                 // 
 
-    $cc = ['gurayshimron@gmail.com','ARMAN.SANTIAGO.07@GMAIL.COM','LENARDPARAISO8@GMAIL.COM','DREISORILO@GMAIL.COM','maryentrepsbpo@gmail.com', 'charliebpanao12@gmail.com' , 'delacruzjennelyn15@gmail.com' ,'jeremiah.richwell@outlook.com'];
-    //   $cc = ['gurayshimron@gmail.com'];
-
+    $cc = PosSmtpConfig::recipients("SMTP_BOARD_CC");
     $emailController = new EmailSendController();
     $emailController->sendEmailtoBoard(
-        "mail.lightemsupport.com",
-        "accounts@lightemsupport.com",   
-        "LightemAccounts@2025",       
-        "accounts@lightemsupport.com",
-        "accounts@lightemsupport.com",
+        PosSmtpConfig::value("SMTP_HOST"),
+        PosSmtpConfig::value("SMTP_USERNAME"),
+        PosSmtpConfig::value("SMTP_PASSWORD"),
+        PosSmtpConfig::value("SMTP_FROM_ADDRESS"),
+        PosSmtpConfig::value("SMTP_BOARD_TO"),
         $cc,
         "{$row["fullName"]} submitted new Ticket",
         $emailBoardlContent

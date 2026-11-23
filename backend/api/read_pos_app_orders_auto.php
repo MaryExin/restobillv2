@@ -20,16 +20,6 @@ if ($_SERVER["REQUEST_METHOD"] !== "GET" && $_SERVER["REQUEST_METHOD"] !== "POST
 header("Content-Type: application/json; charset=utf-8");
 
 try {
-    $database = new Database(
-        $_ENV["DB_HOST"],
-        $_ENV["DB_NAME"],
-        $_ENV["DB_USER"],
-        $_ENV["DB_PASS"]
-    );
-
-    $pdo = $database->getConnection();
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-
     $raw = file_get_contents("php://input");
     $json = json_decode($raw, true);
     $data = is_array($json) ? $json : $_POST;
@@ -42,7 +32,8 @@ try {
     $unitCode = trim((string)($data["unitCode"] ?? $data["unit_code"] ?? ""));
     $pricingCode = trim((string)($data["pricingCode"] ?? $data["pricing_code"] ?? ""));
     $branchCode = trim((string)($data["branchCode"] ?? $unitCode));
-    $apiKey = "nenpOW5nmEC60DHQgT7oVb57jcibq40W7KY";
+    $apiKey = PosSmtpConfig::value("REMOTE_ORDERS_API_KEY");
+    $apiEndpoint = PosSmtpConfig::value("REMOTE_ORDERS_API_URL");
 
     if ($categoryCode === "" || $unitCode === "" || $pricingCode === "") {
         http_response_code(422);
@@ -53,7 +44,29 @@ try {
         exit;
     }
 
-    $apiUrl = "https://pos.tiuworldwidefranchise.com/index.php?Orders=" . rawurlencode($branchCode);
+    if ($apiKey === "" || $apiEndpoint === "") {
+        http_response_code(503);
+        echo json_encode(["success" => false, "message" => "Remote orders are not configured on this server."]);
+        exit;
+    }
+    $remoteUrl = parse_url($apiEndpoint);
+    if (!is_array($remoteUrl) || ($remoteUrl["scheme"] ?? "") !== "https" ||
+        empty($remoteUrl["host"]) || isset($remoteUrl["user"]) || isset($remoteUrl["pass"]) || isset($remoteUrl["fragment"])) {
+        http_response_code(503);
+        echo json_encode(["success" => false, "message" => "The remote orders URL is not configured correctly."]);
+        exit;
+    }
+    $apiUrl = $apiEndpoint . (str_contains($apiEndpoint, "?") ? "&" : "?") . "Orders=" . rawurlencode($branchCode);
+
+    $database = new Database(
+        $_ENV["DB_HOST"],
+        $_ENV["DB_NAME"],
+        $_ENV["DB_USER"],
+        $_ENV["DB_PASS"]
+    );
+
+    $pdo = $database->getConnection();
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
     $ch = curl_init();
     curl_setopt_array($ch, [

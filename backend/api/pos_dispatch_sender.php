@@ -73,6 +73,13 @@ try {
         respondPosDispatch(["status" => "error", "message" => "Select at least one report."], 422);
     }
 
+    $mail = PosSmtpConfig::createMailer();
+    $recipient = PosSmtpConfig::value("SMTP_REPORT_TO_ADDRESS");
+    if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+        respondPosDispatch(["status" => "error", "message" => "The report email recipient is not configured."], 503);
+    }
+    $mail->addAddress($recipient);
+
     $temporaryFile = tempnam(sys_get_temp_dir(), "pos-report-");
     if ($temporaryFile === false) {
         throw new RuntimeException("Unable to create the report file.");
@@ -159,16 +166,6 @@ try {
     }
 
     $filename = "CNC_REPORTS_" . $targetDate . ".csv";
-    $mail = new PHPMailer(true);
-    $mail->isSMTP();
-    $mail->Host = "smtp.gmail.com";
-    $mail->SMTPAuth = true;
-    $mail->Username = "veegalvez0@gmail.com";
-    $mail->Password = "bghw kbek vnnc mhab";
-    $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-    $mail->Port = 587;
-    $mail->setFrom("veegalvez0@gmail.com", "CNC REPORTS SENDER");
-    $mail->addAddress("silverioj824@gmail.com");
     $mail->Subject = "CNC POS CONSOLIDATED REPORT - " . $targetDate;
     $mail->Body = "Attached is the daily report packet (Sales, Items, and Ledger Transactions).";
     $mail->addAttachment($temporaryFile, $filename);
@@ -178,7 +175,7 @@ try {
     $temporaryFile = null;
     respondPosDispatch(["status" => "success", "message" => "Successful!"]);
 } catch (Exception $e) {
-    error_log("POS report mail error: " . $e->getMessage());
+    error_log("POS report mail delivery failed.");
     if (is_string($temporaryFile) && is_file($temporaryFile)) {
         @unlink($temporaryFile);
     }
@@ -187,12 +184,13 @@ try {
         "message" => "Unable to send the report email.",
     ], 500);
 } catch (Throwable $e) {
-    error_log("POS report dispatch error: " . $e->getMessage());
+    error_log("POS report dispatch failed.");
     if (is_string($temporaryFile) && is_file($temporaryFile)) {
         @unlink($temporaryFile);
     }
     respondPosDispatch([
         "status" => "error",
-        "message" => "Unable to prepare the report email.",
-    ], 500);
+        "message" => ($e instanceof RuntimeException && $e->getCode() === 503)
+            ? $e->getMessage() : "Unable to prepare the report email.",
+    ], ($e instanceof RuntimeException && $e->getCode() === 503) ? 503 : 500);
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/cors.php';
+require_once __DIR__ . '/pos_order_schema.php';
 require_once __DIR__ . '/../src/QrOrderGateway.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -48,15 +49,22 @@ try {
         require_once __DIR__ . '/pos_role_authorization.php';
     }
     $config = require __DIR__ . '/config.php';
-    $pdo = new PDO("mysql:host={$config['host']};dbname={$config['db']};charset=utf8mb4",
+    $pdo = new PDO("mysql:host={$config['host']};dbname={$config['db']};charset=utf8mb4" . ";port=" . (int)($config['port'] ?? 3306),
         $config['user'], $config['pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]);
     $gateway = new QrOrderGateway($pdo, $config);
     if ($public) {
         $gateway->verifyHost($category, $unit, (string)($_SERVER['HTTP_X_QR_HOST_TOKEN'] ?? ''));
+        // A valid POS-configured host may initialize missing order storage.
+        // Never create host authorization records from a public request.
+        posEnsureTables($pdo, ['tbl_pos_qr_orders', 'tbl_pos_qr_order_items',
+            'tbl_pos_tables', 'tbl_pos_transactions', 'tbl_pos_transactions_payments', 'tbl_pos_settings',
+            'tbl_inventory_products_masterlist', 'tbl_pricing_details', 'lkp_sales_type', 'tbl_pricing_by_sales_type']);
     } else {
         posRoleAuthRequirePermission($pdo, $pos_user_id, 'routes', 'newTransaction');
         $gateway->branch($category, $unit);
+        posEnsureTables($pdo, [...POS_ORDER_STORAGE_TABLES, 'tbl_pos_qr_hosts', 'tbl_pos_qr_orders', 'tbl_pos_qr_order_items',
+            'tbl_inventory_products_masterlist', 'tbl_pricing_details', 'lkp_sales_type', 'tbl_pricing_by_sales_type']);
     }
 
     switch ($action) {

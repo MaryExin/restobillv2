@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PosOrderAudit.php';
+
 final class QrOrderConflict extends RuntimeException
 {
     public string $errorCode;
@@ -511,13 +513,12 @@ final class QrOrderGateway
                 array_merge([round($gross, 2), round($gross, 2), $vatSales, $taxableGross - $vatSales, $exempt, $combinedNotes], $scope));
         }
         $this->query('INSERT INTO tbl_main_activity_logs (Category_Code,Unit_Code,activity_date_time,user_id,user_name,type_of_activity,activity_performed,values_of_data)
-            VALUES (?,?,?,?,?,?,?,?)', [$target['Category_Code'], $target['Unit_Code'], date('Y-m-d H:i:s'), $userId, $cashier,
-            'POS ORDER', 'ADD QR ORDER', json_encode(['transaction_id' => $target['transaction_id'], 'batch_total' => round($batchTotal, 2),
-                'requires_rebilling' => $needsRebill, 'items' => $cart], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
+            VALUES (?,?,?,?,?,?,?,?)', [$target['Category_Code'], posBillAuditStoredUnit($this->pdo, 'tbl_main_activity_logs', $target['Unit_Code']), date('Y-m-d H:i:s'), $userId, $cashier,
+            'POS ORDER', 'ADD QR ORDER', posOrderAuditSummary($target['transaction_id'], $target['order_slip_no'], $cart, $batchTotal, $needsRebill, $target['Unit_Code'])]);
         $this->query('INSERT INTO tbl_main_transaction_logs (Category_Code,Unit_Code,Register,Trans_Date,Reference_No,Trans_Type,User_ID,Amount,Description,Log_Date,Log_Time)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)', [$target['Category_Code'], $target['Unit_Code'], $target['terminal_number'], $target['transaction_date'],
-            $target['order_slip_no'], 'ADDITIONAL ORDER', is_numeric($userId) ? (int)$userId : 0, round($batchTotal, 2),
-            'QR additional order | Transaction ID: ' . $target['transaction_id'] . ' | Cashier: ' . $cashier, date('Y-m-d'), date('H:i:s')]);
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)', [$target['Category_Code'], posBillAuditStoredUnit($this->pdo, 'tbl_main_transaction_logs', $target['Unit_Code']), $target['terminal_number'], $target['transaction_date'],
+            $target['order_slip_no'], 'ADDITIONAL ORDER', posOrderAuditLegacyUserId($userId), round($batchTotal, 2),
+            posOrderAuditDescription('QR additional order | Transaction ID: ' . $target['transaction_id'] . ' | Cashier: ' . $cashier, $target['Unit_Code'], $userId), date('Y-m-d'), date('H:i:s')]);
         mirrorPosTransactionToReport($this->pdo, $this->config, (string)$target['transaction_id'], $target['Category_Code'], $target['Unit_Code']);
         return ['transaction_id' => $target['transaction_id'], 'order_slip_no' => $target['order_slip_no'], 'total_amount' => round($batchTotal, 2)];
     }

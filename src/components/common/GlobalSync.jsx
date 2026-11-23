@@ -1,4 +1,5 @@
 "use client";
+import { standaloneFetch } from "../../utils/standaloneFetch";
 import { useEffect } from "react";
 import { normalizePosApiHost } from "../../utils/posRoleFetch";
 
@@ -37,7 +38,7 @@ const GlobalSync = () => {
         const apiBase = normalizePosApiHost(
           localStorage.getItem("apiendpoint") || "http://localhost",
         );
-        const res = await fetch(
+        const res = await standaloneFetch(
           `${apiBase}/api/pos_db_backup_api.php?action=scheduled_export`,
           {
             method: "POST",
@@ -78,7 +79,7 @@ const GlobalSync = () => {
         const apiBase = normalizePosApiHost(
           localStorage.getItem("apiendpoint") || "http://localhost",
         );
-        const res = await fetch(
+        const res = await standaloneFetch(
           `${apiBase}/api/pos_db_backup_api.php?action=get_settings`,
           { headers: backupHeaders(), signal: controller.signal },
         );

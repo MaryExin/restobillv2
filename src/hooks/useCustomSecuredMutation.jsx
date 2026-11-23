@@ -1,17 +1,20 @@
+import { standaloneFetch } from "../utils/standaloneFetch";
+import { readApiJsonResponse } from "../utils/apiJsonResponse";
 import { useMutation } from "@tanstack/react-query";
 
 // const queryClient = useQueryClient();
 
-const postData = async (urls, dataObj) => {
-  const response = await fetch(urls, {
+const postData = async (urls, dataObj, options = {}) => {
+  const response = await standaloneFetch(urls, {
     method: "POST",
     headers: {
+      ...options.headers,
       Authorization: "Bearer " + localStorage.getItem("access_token"),
     },
     body: JSON.stringify(dataObj),
   });
-  return await response.json();
+  return readApiJsonResponse(response, { saving: true });
 };
 
-export const useCustomSecuredMutation = (urls) =>
-  useMutation((dataObj) => postData(urls, dataObj));
+export const useCustomSecuredMutation = (urls, options = {}) =>
+  useMutation((dataObj) => postData(urls, dataObj, options));

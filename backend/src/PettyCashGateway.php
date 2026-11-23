@@ -69,10 +69,10 @@ class PettyCashGateway
                     // Send email to each fetched email address
                     foreach ($emails as $email) {
                         $emailController->sendEmail(
-                            "mail.lightemsupport.com",               // SMTP server
-                            "accounts@lightemsupport.com",      // SMTP username
-                            "LightemAccounts@2025",                       // SMTP password (highly insecure, consider using environment variables)
-                            "accounts@lightemsupport.com",      // From email address
+                            PosSmtpConfig::value("SMTP_HOST"),               // SMTP server
+                            PosSmtpConfig::value("SMTP_USERNAME"),      // SMTP username
+                            PosSmtpConfig::value("SMTP_PASSWORD"),                       // SMTP password (highly insecure, consider using environment variables)
+                            PosSmtpConfig::value("SMTP_FROM_ADDRESS"),      // From email address
                             $email['email'],                     // To email address
                             "Ready for approval",                // Email subject
                             "<html>
@@ -452,10 +452,10 @@ class PettyCashGateway
                     // Send email to each fetched email address
                     foreach ($emails as $email) {
                         $emailController->sendEmail(
-                            "mail.lightemsupport.com",               // SMTP server
-                            "accounts@lightemsupport.com",      // SMTP username
-                            "LightemAccounts@2025",                       // SMTP password (highly insecure, consider using environment variables)
-                            "accounts@lightemsupport.com",      // From email address
+                            PosSmtpConfig::value("SMTP_HOST"),               // SMTP server
+                            PosSmtpConfig::value("SMTP_USERNAME"),      // SMTP username
+                            PosSmtpConfig::value("SMTP_PASSWORD"),                       // SMTP password (highly insecure, consider using environment variables)
+                            PosSmtpConfig::value("SMTP_FROM_ADDRESS"),      // From email address
                             $email['email'],                     // To email address
                             "Ready for approval",                // Email subject
                             "<html>

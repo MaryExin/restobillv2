@@ -50,9 +50,13 @@ function mountSync() {
     timers.set(id, { fn, ms, repeating });
     return id;
   };
+  const fetchFixture = (url, options) => new Promise((resolve, reject) => {
+    calls.push({ url, options, resolve, reject });
+  });
   const Component = loadComponent("GlobalSync.jsx", {
     react: { useEffect: (fn) => { cleanup = fn(); } },
     "../../utils/posRoleFetch": { normalizePosApiHost: (value) => value },
+    "../../utils/standaloneFetch": { standaloneFetch: fetchFixture },
   }, {
     Headers,
     AbortController,
@@ -60,9 +64,7 @@ function mountSync() {
       constructor(type, init) { this.type = type; this.detail = init.detail; }
     },
     localStorage: { getItem: (key) => storage.get(key) ?? null },
-    fetch: (url, options) => new Promise((resolve, reject) => {
-      calls.push({ url, options, resolve, reject });
-    }),
+    fetch: fetchFixture,
     console: { log() {}, error() {} },
     window: {
       addEventListener: (name, fn) => listeners.set(name, fn),
