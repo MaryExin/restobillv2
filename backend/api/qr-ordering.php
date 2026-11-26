@@ -62,6 +62,17 @@ try {
             'tbl_inventory_products_masterlist', 'tbl_pricing_details', 'lkp_sales_type', 'tbl_pricing_by_sales_type']);
     } else {
         posRoleAuthRequirePermission($pdo, $pos_user_id, 'routes', 'newTransaction');
+        // Settings > User Roles > POS Pages > "QR Orders" can hide QR for a
+        // role. Until that permission is seeded for the role it follows New
+        // Transaction (already checked above).
+        if (!posRoleAuthIsDeveloperSession()) {
+            $qrAccount = posRoleAuthAccount($pdo, $pos_user_id);
+            $qrRole = $qrAccount ? posRoleAuthRoleRow($pdo, $qrAccount['classification'] ?? '') : null;
+            $qrPermissions = $qrRole ? posRoleAuthPermissionMap($pdo, (int)$qrRole['id']) : [];
+            if (array_key_exists('routes.qrOrders', $qrPermissions) && $qrPermissions['routes.qrOrders'] !== true) {
+                throw new RuntimeException('Your role does not allow QR orders.', 403);
+            }
+        }
         $gateway->branch($category, $unit);
         posEnsureTables($pdo, [...POS_ORDER_STORAGE_TABLES, 'tbl_pos_qr_hosts', 'tbl_pos_qr_orders', 'tbl_pos_qr_order_items',
             'tbl_inventory_products_masterlist', 'tbl_pricing_details', 'lkp_sales_type', 'tbl_pricing_by_sales_type']);

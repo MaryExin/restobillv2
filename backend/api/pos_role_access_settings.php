@@ -71,6 +71,7 @@ function permissionDefinitions(): array
         ["group" => "routes", "key" => "salesRecordSyncing", "name" => "Sales Record Syncing", "description" => "Sales record sync page.", "locked" => false, "developer_only" => false, "sort" => 40],
         ["group" => "routes", "key" => "openNewDay", "name" => "Open New Day", "description" => "Open day action.", "locked" => false, "developer_only" => false, "sort" => 50],
         ["group" => "routes", "key" => "newTransaction", "name" => "New Transaction", "description" => "Ordering transaction page.", "locked" => false, "developer_only" => false, "sort" => 60],
+        ["group" => "routes", "key" => "qrOrders", "name" => "QR Orders", "description" => "QR Orders button and inbox (accept guest QR orders).", "locked" => false, "developer_only" => false, "sort" => 65],
         ["group" => "routes", "key" => "billing", "name" => "Billing", "description" => "Billing page.", "locked" => false, "developer_only" => false, "sort" => 70],
         ["group" => "routes", "key" => "payment", "name" => "Payment", "description" => "Payment page.", "locked" => false, "developer_only" => false, "sort" => 80],
         ["group" => "routes", "key" => "registrySales", "name" => "Registry Sales", "description" => "Sales registry page.", "locked" => false, "developer_only" => false, "sort" => 90],
@@ -158,6 +159,7 @@ function cashierPermissions(): array
         ["routes", "productList"],
         ["routes", "openNewDay"],
         ["routes", "newTransaction"],
+        ["routes", "qrOrders"],
         ["routes", "billing"],
         ["routes", "payment"],
         ["routes", "registrySales"],
@@ -234,7 +236,11 @@ function normalizePermissionsConfig(array $permissions = [], array $basePermissi
             $normalized[$group] = [];
         }
         $baseValue = (bool)($basePermissions[$group][$key] ?? false);
-        $value = (bool)($permissions[$group][$key] ?? $baseValue);
+        // A config without "QR Orders" (older app) keeps New Transaction access for it.
+        $inheritedValue = ($group === "routes" && $key === "qrOrders")
+            ? ($permissions["routes"]["newTransaction"] ?? null)
+            : null;
+        $value = (bool)($permissions[$group][$key] ?? $inheritedValue ?? $baseValue);
         $normalized[$group][$key] = $permission["developer_only"]
             ? false
             : ((bool)$permission["locked"] || $value);
@@ -759,11 +765,33 @@ function seedMissingRolePermissions(PDO $pdo): void
         )
     ");
 
+    // Roles saved before "QR Orders" existed keep their current New Transaction
+    // access for it, so the update does not hide or show QR for anyone.
+    $newTransactionStmt = $pdo->prepare("
+        SELECT rp.can_access
+        FROM tbl_pos_role_permissions rp
+        WHERE rp.role_id = :role_id
+          AND rp.permission_id = :permission_id
+        LIMIT 1
+    ");
+    $newTransactionId = (int)($permissionMap["routes.newTransaction"] ?? 0);
+
     foreach ($roles as $roleRow) {
         $baseRole = $defaultByValue[normalizeRoleAccessToken($roleRow["role_value"] ?? "")] ?? null;
         $permissions = is_array($baseRole["permissions"] ?? null)
             ? $baseRole["permissions"]
             : permissionsTemplate(false);
+
+        if ($newTransactionId > 0) {
+            $newTransactionStmt->execute([
+                ":role_id" => (int)$roleRow["id"],
+                ":permission_id" => $newTransactionId,
+            ]);
+            $currentNewTransaction = $newTransactionStmt->fetchColumn();
+            if ($currentNewTransaction !== false) {
+                $permissions["routes"]["qrOrders"] = (int)$currentNewTransaction === 1;
+            }
+        }
 
         foreach (permissionDefinitions() as $permission) {
             $permissionId = $permissionMap[$permission["group"] . "." . $permission["key"]] ?? 0;

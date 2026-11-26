@@ -46,6 +46,7 @@ export const POS_PERMISSION_GROUPS = [
       { key: "salesRecordSyncing", label: "Sales Record Syncing" },
       { key: "openNewDay", label: "Open New Day" },
       { key: "newTransaction", label: "New Transaction" },
+      { key: "qrOrders", label: "QR Orders" },
       { key: "billing", label: "Billing" },
       { key: "payment", label: "Payment" },
       { key: "registrySales", label: "Registry Sales" },
@@ -225,6 +226,7 @@ const cashierPermissions = () => {
     ["routes", "productList"],
     ["routes", "openNewDay"],
     ["routes", "newTransaction"],
+    ["routes", "qrOrders"],
     ["routes", "billing"],
     ["routes", "payment"],
     ["routes", "registrySales"],
@@ -299,11 +301,18 @@ const normalizePermissions = (permissions = {}, basePermissions = {}) =>
   POS_PERMISSION_GROUPS.reduce((groups, group) => {
     groups[group.id] = group.features.reduce((features, feature) => {
       const baseValue = Boolean(basePermissions?.[group.id]?.[feature.key]);
+      // Roles saved before "QR Orders" existed keep their New Transaction access.
+      const inheritedValue =
+        group.id === "routes" && feature.key === "qrOrders"
+          ? permissions?.routes?.newTransaction
+          : undefined;
       features[feature.key] = feature.developerOnly
         ? false
         : feature.locked
           ? true
-          : Boolean(permissions?.[group.id]?.[feature.key] ?? baseValue);
+          : Boolean(
+              permissions?.[group.id]?.[feature.key] ?? inheritedValue ?? baseValue,
+            );
       return features;
     }, {});
     return groups;
