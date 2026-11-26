@@ -944,14 +944,17 @@ export function BuildPosPaymentReceiptHtml({
 
                         {activeBreakdown.map((entry) => (
                           <React.Fragment key={`summary-${entry.key}`}>
-                            <tr>
-                              <td className="bold label-col">
-                                {getDiscountCountLabel(entry)}
-                              </td>
-                              <td className="value-col">
-                                {Number(entry?.qualifiedCount || 0)}
-                              </td>
-                            </tr>
+                            {/* "VAT on Discount" is a display line with no customer count. */}
+                            {entry?.key !== "vatOnDiscount" && (
+                              <tr>
+                                <td className="bold label-col">
+                                  {getDiscountCountLabel(entry)}
+                                </td>
+                                <td className="value-col">
+                                  {Number(entry?.qualifiedCount || 0)}
+                                </td>
+                              </tr>
+                            )}
 
                             <tr>
                               <td className="bold label-col">

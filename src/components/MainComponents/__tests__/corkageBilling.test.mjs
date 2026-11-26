@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { transformSync } from "@swc/core";
 import * as discountLineMath from "../../../utils/discountLineMath.js";
+import * as discountVatDisplay from "../../../utils/discountVatDisplay.js";
 import * as serviceChargeMath from "../../../utils/serviceChargeMath.js";
 import * as serviceChargeDefaults from "../../../utils/serviceChargeDefaults.js";
 import * as orderItemDisplayName from "../../../utils/orderItemDisplayName.js";
@@ -133,6 +134,7 @@ function harness(api = mockApi()) {
     "../../hooks/useGetDefaultPrinter": () => "Test printer",
     "../../hooks/useBusinessInfo": () => ({ businessInfo: { business_name: "Test restaurant" }, isBusInfoLoading: false }),
     "../../utils/discountLineMath": discountLineMath,
+    "../../utils/discountVatDisplay": discountVatDisplay,
     "../../utils/serviceChargeMath": serviceChargeMath,
     "../../utils/serviceChargeDefaults": serviceChargeDefaults,
     "../../utils/orderItemDisplayName": orderItemDisplayName,
@@ -487,5 +489,45 @@ test("master OFF, charge OFF and no assignments cannot add automatic charges", a
     await app.print();
     assert.equal(lastBilling(app.api).OtherCharges, 0);
     assert.deepEqual(lastBilling(app.api).billing_charges, []);
+  }
+});
+
+test("Employee 10% (not VAT-exempt) recomputes VAT: P200 -> P20 off, VATable 160.71 + VAT 19.29, SC 8.04, due 188.04", async () => {
+  const record = {
+    items: [{ ID: 1, product_id: "EMP-MEAL", item_name: "Meal", selling_price: 200,
+      sales_quantity: 1, vatable: "Yes", isDiscountable: "Yes" }],
+    transaction_summary: { customer_head_count: 1 },
+    discount_counts: { senior: 0, pwd: 0, naac: 0, soloParent: 0, manual: 0 },
+    discount_counts_by_label: { "EMPLOYEE DISCOUNT": { count: 1, amount: 17.86 } },
+    discount_rows: [], other_charge_rows: [],
+  };
+  const employee = { id: 9, discount_name: "EMPLOYEE DISCOUNT", calculation_type: "percentage",
+    is_vat_exempt: 0, percent: 10 };
+  for (const [basis, serviceAmount, amountDue] of [
+    [serviceChargeMath.VAT_EXCLUSIVE_LESS_DISCOUNT, 8.04, 188.04],
+    [serviceChargeMath.DEFAULT_SERVICE_CHARGE_BASIS, 8.04, 188.04],
+  ]) {
+    const app = harness(mockApi({ record, charges: [serviceCharge], enabled: true, basis,
+      settingsResponses: { "/api/pos_discount_types.php": { success: true, data: { discount_types: [employee] } } } }));
+    await app.render();
+    action(app.tree, "OFF").props.onClick();
+    await app.render();
+    await app.print();
+    const billing = lastBilling(app.api);
+    assert.equal(billing.Discount, 20, "10% of the VAT-inclusive P200");
+    assert.equal(billing.VATExemptSales_VAT, 0, "an employee discount is not a VAT exemption");
+    assert.equal(Number(billing.VATableSales).toFixed(2), "160.71");
+    assert.equal(Number(billing.VATableSales_VAT).toFixed(2), "19.29");
+    assert.equal(billing.OtherCharges, serviceAmount, `service charge on P160.71 (${basis})`);
+    assert.equal(billing.TotalAmountDue, amountDue);
+
+    // Screen and receipt show it the paper way: P17.86 + VAT on Discount P2.14.
+    assert.match(text(summaryRow(app.tree, "Total Discount")), /17\.86/);
+    assert.match(text(summaryRow(app.tree, "VAT on Discount")), /2\.14/);
+    const printed = app.api.prints.at(-1).computed;
+    assert.equal(printed.discountBreakdown.find((e) => e.label === "EMPLOYEE DISCOUNT").discountAmount, 17.86);
+    assert.equal(printed.discountBreakdown.find((e) => e.key === "vatOnDiscount").discountAmount, 2.14);
+    assert.equal(printed.totalDiscount, 17.86);
+    assert.equal(printed.totalAmountDue, amountDue, "receipt total is unchanged");
   }
 });

@@ -518,10 +518,13 @@ export function BuildPrintableDiscountReceiptHtml({
 
                 {activeBreakdown.map((entry) => (
                   <React.Fragment key={`print-breakdown-${entry.key}`}>
-                    <tr>
-                      <td className="bold label-col">{entry.label} Count:</td>
-                      <td className="value-col">{entry.qualifiedCount}</td>
-                    </tr>
+                    {/* "VAT on Discount" is a display line with no customer count. */}
+                    {entry.key !== "vatOnDiscount" && (
+                      <tr>
+                        <td className="bold label-col">{entry.label} Count:</td>
+                        <td className="value-col">{entry.qualifiedCount}</td>
+                      </tr>
+                    )}
                     <tr>
                       <td className="bold label-col">{entry.label} Amount:</td>
                       <td className="value-col">

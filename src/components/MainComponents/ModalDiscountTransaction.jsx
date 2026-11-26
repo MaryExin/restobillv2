@@ -23,6 +23,10 @@ import useGetDefaultPrinter from "../../hooks/useGetDefaultPrinter";
 import useBusinessInfo from "../../hooks/useBusinessInfo";
 import { computeDiscountLine } from "../../utils/discountLineMath";
 import {
+  isVatOnDiscountEntry,
+  withDiscountVatDisplay,
+} from "../../utils/discountVatDisplay";
+import {
   calculateServiceChargeBase,
   DEFAULT_SERVICE_CHARGE_BASIS,
   normalizeServiceChargeBasis,
@@ -978,7 +982,9 @@ const DiscountEntryCard = ({
             <p className="mt-1 font-semibold">
               {discountMode === "PerProduct"
                 ? `${meta.percent}% of per-person share (selected items)`
-                : `${meta.percent}% of prorated base`}
+                : meta.hasVatExemption
+                  ? `${meta.percent}% of prorated base (net of VAT)`
+                  : `${meta.percent}% of prorated gross (with VAT)`}
             </p>
           </div>
         )}
@@ -1745,6 +1751,10 @@ const ModalDiscountTransaction = ({
     let discountableBase = 0;
     let selectedDiscountableGross = 0;
     let selectedDiscountableBase = 0;
+    // Vatable part of the discountable amount, to split a regular discount
+    // between VATable and VAT-exempt sales.
+    let discountableVatableGross = 0;
+    let selectedDiscountableVatableGross = 0;
     let rawVatableGross = 0;
     let vatableSales = 0;
     let vatableSalesVat = 0;
@@ -1768,10 +1778,12 @@ const ModalDiscountTransaction = ({
       if (isDiscountable) {
         discountableGross += lineTotal;
         discountableBase += isVatable ? lineTotal / 1.12 : lineTotal;
+        if (isVatable) discountableVatableGross += lineTotal;
 
         if (discountQty > 0) {
           selectedDiscountableGross += discountLineTotal;
           selectedDiscountableBase += isVatable ? discountLineTotal / 1.12 : discountLineTotal;
+          if (isVatable) selectedDiscountableVatableGross += discountLineTotal;
         }
 
         if (isVatable) {
@@ -1814,6 +1826,14 @@ const ModalDiscountTransaction = ({
         ? discountBase * count
         : safeCustomerCount > 0 ? discountBase * (count / safeCustomerCount) : 0;
 
+    // Same share of the VAT-inclusive gross: a discount that is not VAT-exempt
+    // (Employee, promos) takes its percent of the price with VAT.
+    const discountGrossBase = isPerProduct ? selectedDiscountableGross : discountableGross;
+    const prorateGross = (count) =>
+      discountSharingMode === "solo"
+        ? discountGrossBase * count
+        : safeCustomerCount > 0 ? discountGrossBase * (count / safeCustomerCount) : 0;
+
     const seniorProratedBase = prorate(rawSeniorCount);
     const pwdProratedBase = prorate(rawPwdCount);
     const naacProratedBase = prorate(rawNaacCount);
@@ -1846,7 +1866,12 @@ const ModalDiscountTransaction = ({
         ? 0
         : Math.max(Math.floor(Number(line.qualifiedCount || 0)), 0);
       const proratedBase = isFixed ? 0 : prorate(qualifiedCount);
-      const { discountAmount, vatExemption } = computeDiscountLine(line, proratedBase);
+      const proratedGrossBase = isFixed ? 0 : prorateGross(qualifiedCount);
+      const { discountAmount, vatExemption } = computeDiscountLine(
+        line,
+        proratedBase,
+        proratedGrossBase,
+      );
 
       return {
         key: `custom-${line.localId}`,
@@ -1927,7 +1952,33 @@ const ModalDiscountTransaction = ({
       ),
     );
 
-    const finalVatExemptSales = Math.max(vatExemptSales - totalVatExemption, 0);
+    // Regular (not VAT-exempt) discounts come off the VAT-inclusive price, so
+    // the VAT is recomputed on what the customer actually pays:
+    // P200 - P20.00 = P180.00 -> VATable P160.71 + VAT P19.29.
+    const regularDiscount = roundMoney(
+      discountBreakdown
+        .filter((entry) => Number(entry.vatExemption || 0) <= 0)
+        .reduce((sum, entry) => sum + Number(entry.discountAmount || 0), 0),
+    );
+    const ratioGross = isPerProduct ? selectedDiscountableGross : discountableGross;
+    const ratioVatableGross = isPerProduct
+      ? selectedDiscountableVatableGross
+      : discountableVatableGross;
+    const regularVatableShare = ratioGross > 0 ? ratioVatableGross / ratioGross : 1;
+    const regularOnVatable = regularDiscount * regularVatableShare;
+    const regularOnNonVatable = regularDiscount - regularOnVatable;
+
+    vatableSales = Math.max(rawVatableGross - regularOnVatable, 0) / 1.12;
+    vatableSalesVat = vatableSales * 0.12;
+
+    // Discounts without VAT, for a service charge on the VAT-exclusive amount.
+    const discountNetOfVat =
+      totalDiscount - regularDiscount + regularOnVatable / 1.12 + regularOnNonVatable;
+
+    const finalVatExemptSales = Math.max(
+      vatExemptSales - totalVatExemption - regularOnNonVatable,
+      0,
+    );
 
     const grossTotal = items.reduce((sum, item) => {
       return (
@@ -1954,6 +2005,7 @@ const ModalDiscountTransaction = ({
       grossTotal,
       totalDiscount,
       totalVatExemption,
+      discountNetOfVat,
     });
 
     const billingCharges = serviceChargeEnabled
@@ -2032,6 +2084,8 @@ const ModalDiscountTransaction = ({
       statutoryQualifiedCount,
       statutoryQualifiedRatio,
       discountBreakdown,
+      // Vatable share of regular discounts, for the "VAT on Discount" display.
+      regularVatableShare,
       discountTypeSummary,
       discountMode,
     };
@@ -2053,6 +2107,10 @@ const ModalDiscountTransaction = ({
     selectedProductIds,
     customDiscountLines,
   ]);
+
+  // Screen copy: regular discounts without VAT plus a "VAT on Discount" line.
+  // Saving always uses `computed`.
+  const displayComputed = useMemo(() => withDiscountVatDisplay(computed), [computed]);
 
   const validateQualifiedCounts = (nextTotal, nextState = discountState) => {
     const totalNum = Math.max(Number(nextTotal || 0), 0);
@@ -2381,12 +2439,15 @@ const ModalDiscountTransaction = ({
         invoice_no: finalInvoiceNo,
       };
 
+      // Receipt shows regular discounts without VAT plus a "VAT on Discount" line.
+      const receiptComputed = withDiscountVatDisplay(computed);
+
       const result = await printWithPdfFallback({
         attempt: () =>
           window.electronAPI.printEscposDiscount({
             transaction: discountTransactionPayload,
             dateFrom,
-            computed,
+            computed: receiptComputed,
             items,
             businessInfo,
             printerName,
@@ -2395,7 +2456,7 @@ const ModalDiscountTransaction = ({
           BuildPrintableDiscountReceiptHtml({
             transaction: discountTransactionPayload,
             dateFrom,
-            computed,
+            computed: receiptComputed,
             items,
             scale: 1,
             businessInfo,
@@ -3060,12 +3121,33 @@ const ModalDiscountTransaction = ({
                       </span>
                     </div>
 
-                    {computed.discountBreakdown.map((entry) => {
+                    {displayComputed.discountBreakdown.map((entry) => {
                       const hasValue =
                         Number(entry.qualifiedCount || 0) > 0 ||
                         Number(entry.discountAmount || 0) > 0;
 
                       if (!hasValue) return null;
+
+                      if (isVatOnDiscountEntry(entry)) {
+                        return (
+                          <div
+                            key={`summary-${entry.key}`}
+                            className="rounded-lg bg-emerald-500/10 px-3 py-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[12px] font-bold">
+                                {entry.label}
+                              </span>
+                              <span className="text-[13px] font-black text-emerald-500">
+                                ₱ {peso(entry.discountAmount)}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-[11px] text-slate-500">
+                              VAT removed because the price went down.
+                            </div>
+                          </div>
+                        );
+                      }
 
                       return (
                         <div
@@ -3107,9 +3189,18 @@ const ModalDiscountTransaction = ({
                     <div className="flex items-center justify-between gap-2 border-b border-dashed border-slate-300/20 pb-2">
                       <span className="text-slate-500">Total Discount</span>
                       <span className="font-semibold text-emerald-500">
-                        ₱ {peso(computed.totalDiscount)}
+                        ₱ {peso(displayComputed.totalDiscount)}
                       </span>
                     </div>
+
+                    {Number(displayComputed.vatOnDiscount || 0) > 0 && (
+                      <div className="flex items-center justify-between gap-2 border-b border-dashed border-slate-300/20 pb-2">
+                        <span className="text-slate-500">VAT on Discount</span>
+                        <span className="font-semibold text-emerald-500">
+                          ₱ {peso(displayComputed.vatOnDiscount)}
+                        </span>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-2 border-b border-dashed border-slate-300/20 pb-2">
                       <span className="text-slate-500">

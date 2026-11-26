@@ -20,6 +20,7 @@ import { printWithPdfFallback } from "../../utils/printWithPdfFallback";
 import useGetDefaultPrinter from "../../hooks/useGetDefaultPrinter";
 import useBusinessInfo from "../../hooks/useBusinessInfo";
 import { resolveDiscountLineAmount } from "../../utils/discountLineMath";
+import { withDiscountVatDisplay } from "../../utils/discountVatDisplay";
 import { posAuthenticatedFetch } from "../../utils/posAuthenticatedFetch";
 import { getOrderItemDisplayName } from "../../utils/orderItemDisplayName";
 
@@ -3360,7 +3361,8 @@ export default function TransactionPaymentModal({
       const paymentReceiptPayload = {
         transaction: snapshot.transaction || transaction,
         items: snapshot.items || items,
-        computed: snapshot.computed || computed,
+        // Receipt shows regular discounts without VAT plus a "VAT on Discount" line.
+        computed: withDiscountVatDisplay(snapshot.computed || computed),
         payments: snapshot.payments || payments,
         otherCharges: snapshot.otherCharges || otherCharges,
         customerCards: snapshot.customerCards || customerCards,
@@ -3921,6 +3923,10 @@ export default function TransactionPaymentModal({
     let discountableBase = 0;
     let selectedDiscountableGross = 0;
     let selectedDiscountableBase = 0;
+    // Vatable part of the discountable amount, to split a regular discount
+    // between VATable and VAT-exempt sales (same as Print Billing).
+    let discountableVatableGross = 0;
+    let selectedDiscountableVatableGross = 0;
     let rawVatableGross = 0;
     let vatableSales = 0;
     let vatableSalesVat = 0;
@@ -3949,10 +3955,12 @@ export default function TransactionPaymentModal({
       if (isDiscountable) {
         discountableGross += lineTotal;
         discountableBase += isVatable ? lineTotal / 1.12 : lineTotal;
+        if (isVatable) discountableVatableGross += lineTotal;
 
         if (discountQty > 0) {
           selectedDiscountableGross += discountLineTotal;
           selectedDiscountableBase += isVatable ? discountLineTotal / 1.12 : discountLineTotal;
+          if (isVatable) selectedDiscountableVatableGross += discountLineTotal;
         }
 
         if (isVatable) {
@@ -3992,6 +4000,14 @@ export default function TransactionPaymentModal({
       discountSharingMode === "solo"
         ? discountBase * count
         : safeCustomerCount > 0 ? discountBase * (count / safeCustomerCount) : 0;
+
+    // Same share of the VAT-inclusive gross: a discount that is not VAT-exempt
+    // (Employee, promos) takes its percent of the price with VAT.
+    const discountGrossBase = isPerProduct ? selectedDiscountableGross : discountableGross;
+    const prorateGross = (count) =>
+      discountSharingMode === "solo"
+        ? discountGrossBase * count
+        : safeCustomerCount > 0 ? discountGrossBase * (count / safeCustomerCount) : 0;
 
     const seniorProratedBase = prorate(rawSeniorCount);
     const pwdProratedBase = prorate(rawPwdCount);
@@ -4107,11 +4123,13 @@ export default function TransactionPaymentModal({
         ? 0
         : Math.max(Math.floor(Number(line.qualifiedCount || 0)), 0);
       const proratedBase = isFixed ? 0 : prorate(qualifiedCount);
+      const proratedGrossBase = isFixed ? 0 : prorateGross(qualifiedCount);
       const { discountAmount, vatExemption } = resolveDiscountLineAmount({
         label: line.label,
         qualifiedCount,
         line,
         proratedBase,
+        proratedGrossBase,
         storedCountsByLabel: hasDiscountEdits
           ? null
           : rawCustomCountsByLabel,
@@ -4210,8 +4228,27 @@ export default function TransactionPaymentModal({
       ),
     );
 
+    // Regular (not VAT-exempt) discounts come off the VAT-inclusive price, so
+    // the VAT is recomputed on what the customer actually pays (same as Print
+    // Billing): P200 - P20.00 = P180.00 -> VATable P160.71 + VAT P19.29.
+    const regularDiscount = roundMoney(
+      discountBreakdown
+        .filter((entry) => Number(entry.vatExemption || 0) <= 0)
+        .reduce((sum, entry) => sum + Number(entry.discountAmount || 0), 0),
+    );
+    const ratioGross = isPerProduct ? selectedDiscountableGross : discountableGross;
+    const ratioVatableGross = isPerProduct
+      ? selectedDiscountableVatableGross
+      : discountableVatableGross;
+    const regularVatableShare = ratioGross > 0 ? ratioVatableGross / ratioGross : 1;
+    const regularOnVatable = regularDiscount * regularVatableShare;
+    const regularOnNonVatable = regularDiscount - regularOnVatable;
+
+    vatableSales = Math.max(rawVatableGross - regularOnVatable, 0) / 1.12;
+    vatableSalesVat = vatableSales * 0.12;
+
     const calculatedVatExemptSales = roundMoney(
-      Math.max(vatExemptSales - totalVatExemption, 0),
+      Math.max(vatExemptSales - totalVatExemption - regularOnNonVatable, 0),
     );
 
     const serviceChargeBase = grossTotal;
@@ -4326,6 +4363,8 @@ export default function TransactionPaymentModal({
       totalQualifiedAll: totalQualifiedAllLocal,
       statutoryQualifiedCount,
       discountBreakdown,
+      // Vatable share of regular discounts, for the "VAT on Discount" display.
+      regularVatableShare,
       rawTotalDiscount: reuseBillingDiscounts
         ? resolvedTotalDiscount
         : rawTotalDiscount,

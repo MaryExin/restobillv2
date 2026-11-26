@@ -10,6 +10,7 @@ import React from "react";
 import * as ReactDOMServer from "react-dom/server";
 import { transformSync } from "@swc/core";
 import * as discountMath from "../../../utils/discountLineMath.js";
+import * as discountVatDisplay from "../../../utils/discountVatDisplay.js";
 import * as displayNames from "../../../utils/orderItemDisplayName.js";
 
 const root = new URL("../../../../", import.meta.url);
@@ -60,6 +61,7 @@ function paymentHarness(details) {
     "../../hooks/useGetDefaultPrinter": () => "",
     "../../hooks/useBusinessInfo": () => ({ businessInfo: {}, isBusInfoLoading: false }),
     "../../utils/discountLineMath": discountMath,
+    "../../utils/discountVatDisplay": discountVatDisplay,
     "../../utils/orderItemDisplayName": displayNames,
     "../../utils/posAuthenticatedFetch": { posAuthenticatedFetch: () => assert.fail("Unexpected authenticated request") },
   };

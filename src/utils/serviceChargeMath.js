@@ -17,8 +17,17 @@ export function calculateServiceChargeBase({
   grossTotal = 0,
   totalDiscount = 0,
   totalVatExemption = 0,
+  // Optional: the discounts expressed WITHOUT VAT. Statutory discounts are
+  // already net of VAT, but a regular discount (Employee, manual, promo) is
+  // taken off the VAT-inclusive price, so P20.00 off a vatable item is only
+  // P17.86 off the VAT-exclusive subtotal. Defaults to totalDiscount.
+  discountNetOfVat,
 }) {
   const discount = Math.max(finiteNumber(totalDiscount), 0);
+  const discountWithoutVat = Math.max(
+    finiteNumber(discountNetOfVat ?? totalDiscount),
+    0,
+  );
 
   if (normalizeServiceChargeBasis(basis) === VAT_EXCLUSIVE_LESS_DISCOUNT) {
     // Remove VAT from each VAT-inclusive item before deducting discounts.
@@ -32,7 +41,7 @@ export function calculateServiceChargeBase({
       },
       0,
     );
-    return Math.max(vatExclusiveSubtotal - discount, 0);
+    return Math.max(vatExclusiveSubtotal - discountWithoutVat, 0);
   }
 
   // Preserve the existing computation for installations without the new setting.

@@ -3175,7 +3175,10 @@ app.whenReady().then(() => {
       pushLR("Statutory Qualified:", String(statutoryQualifiedCount));
 
       activeBreakdown.forEach((entry) => {
-        pushLR(`${entry.label} Count:`, String(entry?.qualifiedCount || 0));
+        // "VAT on Discount" is a display line with no customer count.
+        if (entry?.key !== "vatOnDiscount") {
+          pushLR(`${entry.label} Count:`, String(entry?.qualifiedCount || 0));
+        }
         pushLR(`${entry.label} Amount:`, peso(entry?.discountAmount || 0));
       });
 
@@ -3618,10 +3621,13 @@ app.whenReady().then(() => {
         );
 
         activeBreakdown.forEach((entry) => {
-          pushMetaRow(
-            escposGetDiscountCountLabel(entry),
-            Number(entry?.qualifiedCount || 0),
-          );
+          // "VAT on Discount" is a display line with no customer count.
+          if (entry?.key !== "vatOnDiscount") {
+            pushMetaRow(
+              escposGetDiscountCountLabel(entry),
+              Number(entry?.qualifiedCount || 0),
+            );
+          }
 
           pushMetaRow(
             escposGetDiscountAmountLabel(entry),
@@ -4851,10 +4857,13 @@ app.whenReady().then(() => {
         );
 
         activeBreakdown.forEach((entry) => {
-          chunks.push(
-            txt(formatLeftRight(escposGetDiscountCountLabel(entry), String(Number(entry?.qualifiedCount || 0)))),
-            nl(),
-          );
+          // "VAT on Discount" is a display line with no customer count.
+          if (entry?.key !== "vatOnDiscount") {
+            chunks.push(
+              txt(formatLeftRight(escposGetDiscountCountLabel(entry), String(Number(entry?.qualifiedCount || 0)))),
+              nl(),
+            );
+          }
           chunks.push(
             txt(formatLeftRight(escposGetDiscountAmountLabel(entry), peso(entry?.discountAmount || 0))),
             nl(),

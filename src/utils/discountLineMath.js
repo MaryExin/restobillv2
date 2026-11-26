@@ -10,6 +10,12 @@
 // the same relationship the old hardcoded Senior/PWD/NAAC (20%, vatEx =
 // discount * 0.6) and Solo Parent (10%, vatEx = discount * 1.2) math reduced
 // to; 0.6 = 0.12/0.2 and 1.2 = 0.12/0.1.
+//
+// Percent base: a VAT-exempt discount (Senior/PWD/NAAC/Solo Parent) takes its
+// percent of the VAT-exclusive base, because its VAT is removed too. A
+// discount that is NOT VAT-exempt (e.g. Employee) keeps VAT in the price, so
+// its percent applies to the VAT-inclusive gross: 10% of P698.00 = P69.80.
+// Taking it from the net-of-VAT base would only give 8.93% off.
 
 const roundMoney = (value) => Math.round(Number(value || 0) * 100) / 100;
 
@@ -22,7 +28,9 @@ export const prorateDiscountBase = (discountBase, count, sharingMode, safeCustom
 };
 
 // line: { calculation_type: "percentage"|"fixed", is_vat_exempt, percent, manualAmount }
-export const computeDiscountLine = (line, proratedBase) => {
+// proratedBase: VAT-exclusive prorated base; proratedGrossBase: the same share
+// of the VAT-inclusive gross (used when the discount is not VAT-exempt).
+export const computeDiscountLine = (line, proratedBase, proratedGrossBase) => {
   const percent = Number(line?.percent || 0);
   const isVatExempt = !!line?.is_vat_exempt;
 
@@ -35,8 +43,13 @@ export const computeDiscountLine = (line, proratedBase) => {
     };
   }
 
+  const percentBase =
+    isVatExempt || proratedGrossBase === undefined || proratedGrossBase === null
+      ? proratedBase
+      : proratedGrossBase;
+
   return {
-    discountAmount: roundMoney(proratedBase * (percent / 100)),
+    discountAmount: roundMoney(percentBase * (percent / 100)),
     vatExemption: isVatExempt ? roundMoney(proratedBase * 0.12) : 0,
   };
 };
@@ -51,6 +64,7 @@ export const resolveDiscountLineAmount = ({
   qualifiedCount,
   line,
   proratedBase,
+  proratedGrossBase,
   storedCountsByLabel,
 }) => {
   const percent = Number(line?.percent || 0);
@@ -78,5 +92,5 @@ export const resolveDiscountLineAmount = ({
     return { discountAmount, vatExemption };
   }
 
-  return computeDiscountLine(line, proratedBase);
+  return computeDiscountLine(line, proratedBase, proratedGrossBase);
 };
