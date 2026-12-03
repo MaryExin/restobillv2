@@ -1,10 +1,21 @@
 import {
+  getPosRoleAccessStorageKey,
+  getStoredPosRoleAccessConfig,
   normalizePosRoleAccessConfig,
   POS_ROLE_ACCESS_SETTINGS_PATH,
   storePosRoleAccessConfig,
-} from "./posRoleAccessConfig";
+} from "./posRoleAccessConfig.js";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const ROLE_ACCESS_HYDRATION_TTL_MS = 60_000;
+const roleAccessHydrationByHost = new Map();
+
+const getRoleAccessSessionKey = (apiHost) =>
+  JSON.stringify([
+    window.localStorage.getItem("access_token") || "",
+    window.localStorage.getItem("user_id") || "",
+    getPosRoleAccessStorageKey(apiHost),
+  ]);
 
 export class PosRoleAccessRequestError extends Error {
   constructor(message, status = 0, payload = null) {
@@ -68,6 +79,7 @@ export const posRoleAccessRequest = async (
   apiHost,
   { method = "GET", body, signal, timeout = DEFAULT_TIMEOUT_MS } = {},
 ) => {
+  const sessionKey = getRoleAccessSessionKey(apiHost);
   const controller = new AbortController();
   const abortFromCaller = () => controller.abort(signal?.reason);
   if (signal) {
@@ -89,6 +101,12 @@ export const posRoleAccessRequest = async (
       signal: controller.signal,
     });
     const payload = await parseResponse(response);
+
+    // A response from before logout/switch-user must not change the active
+    // account's classification or repopulate its permissions cache.
+    if (sessionKey !== getRoleAccessSessionKey(apiHost)) {
+      throw new PosRoleAccessRequestError("Role access session changed.");
+    }
 
     if (!response.ok || payload?.success === false) {
       throw new PosRoleAccessRequestError(
@@ -144,6 +162,46 @@ export const fetchPosRoleAccessConfig = async (apiHost, options = {}) => {
     method: "GET",
   });
   return normalizePosRoleAccessConfig(payload?.data || payload);
+};
+
+export const hydratePosRoleAccessForHost = (apiHost, { force = false } = {}) => {
+  const host = normalizePosApiHost(apiHost);
+  if (!host) return Promise.resolve(getStoredPosRoleAccessConfig());
+
+  const sessionKey = getRoleAccessSessionKey(host);
+  const existing = roleAccessHydrationByHost.get(host);
+  const storedValue = window.localStorage.getItem(getPosRoleAccessStorageKey(host));
+  if (existing?.sessionKey === sessionKey) {
+    if (existing.promise) return existing.promise;
+    // Logout clears localStorage but leaves module memory alive. A recent
+    // timestamp alone must never count as a loaded permissions matrix.
+    if (
+      !force &&
+      storedValue &&
+      existing.storedValue === storedValue &&
+      existing.loadedAt &&
+      Date.now() - existing.loadedAt < ROLE_ACCESS_HYDRATION_TTL_MS
+    ) {
+      return Promise.resolve(getStoredPosRoleAccessConfig(host));
+    }
+  }
+
+  const entry = { sessionKey, loadedAt: 0, promise: null, storedValue: null };
+  const promise = fetchPosRoleAccessConfig(host)
+    .then((config) => {
+      if (roleAccessHydrationByHost.get(host) === entry) {
+        entry.loadedAt = Date.now();
+        entry.storedValue = window.localStorage.getItem(getPosRoleAccessStorageKey(host));
+      }
+      return config;
+    })
+    .finally(() => {
+      if (roleAccessHydrationByHost.get(host) === entry) entry.promise = null;
+    });
+
+  entry.promise = promise;
+  roleAccessHydrationByHost.set(host, entry);
+  return promise;
 };
 
 export const savePosRoleAccessConfig = async (

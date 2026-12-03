@@ -1,5 +1,5 @@
 export const POS_ROLE_ACCESS_SETTINGS_PATH =
-  import.meta.env.VITE_POS_ROLE_ACCESS_SETTINGS_ENDPOINT ||
+  import.meta.env?.VITE_POS_ROLE_ACCESS_SETTINGS_ENDPOINT ||
   "/api/pos_role_access_settings.php";
 
 export const POS_ROLE_ACCESS_CHANGE_EVENT = "pos-role-access-config-change";

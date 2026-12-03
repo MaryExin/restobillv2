@@ -17,6 +17,7 @@ import useZustandLoginCred from "../../../context/useZustandLoginCred";
 import useApiHost from "../../../hooks/useApiHost";
 import { useTheme } from "../../../context/ThemeContext";
 import { posAuthenticatedFetch } from "../../../utils/posAuthenticatedFetch";
+import { hydratePosRoleAccessForHost } from "../../../utils/posRoleFetch";
 
 const SwitchUser = () => {
   const { theme } = useTheme();
@@ -222,13 +223,6 @@ const SwitchUser = () => {
         nextRole = nextRole[0] ?? "";
       }
 
-      toggleAuthToTrue();
-      setUserId(nextUserId);
-      toggleFirstName(nextUsername);
-      toggleEmail(nextEmail);
-      updateUserRole(nextRole);
-      setProfilePic(nextProfilePic);
-
       localStorage.setItem("access_token", result?.access_token ?? "");
       localStorage.setItem("refresh_token", result?.refresh_token ?? "");
       localStorage.setItem("user_id", nextUserId);
@@ -244,13 +238,32 @@ const SwitchUser = () => {
           ? JSON.stringify(result.userrole)
           : (result?.userrole ?? ""),
       );
-      localStorage.setItem("user_classification", result?.classification || "");
+      localStorage.setItem("user_classification", result?.classification ?? "");
       localStorage.setItem("profile_pic", nextProfilePic);
 
       // Clear the previous user's shift-derived Cashier name so any screen
       // reading it fresh (Orderlist, PosPayment, receipts) fetches it again
       // for the new user instead of showing a stale value.
       localStorage.removeItem("Cashier");
+
+      toggleAuthToTrue();
+      setUserId(nextUserId);
+      toggleFirstName(nextUsername);
+      toggleEmail(nextEmail);
+      updateUserRole(nextRole);
+      setProfilePic(nextProfilePic);
+
+      const loginAccessToken = localStorage.getItem("access_token");
+      try {
+        await hydratePosRoleAccessForHost(apiHost, { force: true });
+      } catch (error) {
+        console.warn("Role access will retry after switching user:", error);
+      }
+      if (
+        localStorage.getItem("access_token") !== loginAccessToken ||
+        localStorage.getItem("user_id") !== String(nextUserId)
+      ) return;
+      window.dispatchEvent(new Event("storage"));
 
       setPasswordModalOpen(false);
       setOpen(false);

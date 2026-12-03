@@ -14,6 +14,7 @@ import useZustandLoginCred from "../../context/useZustandLoginCred";
 import useLoginAttempts from "../../context/useLoginAttempts ";
 import { useTheme } from "../../context/ThemeContext";
 import useVersionLabel from "../../hooks/useVersionLabel";
+import { hydratePosRoleAccessForHost } from "../../utils/posRoleFetch";
 
 const FALLBACK_RIGHT_IMAGE = ".//login-visual.png";
 
@@ -180,9 +181,6 @@ const PosLoginComponent = () => {
 
       const result = await response.json();
 
-      setIsSubmitting(false);
-      setIsYesNoModalOpen(false);
-
       if (result.message === "loginsuccess") {
         resetAttempts();
 
@@ -215,7 +213,7 @@ const PosLoginComponent = () => {
             ? JSON.stringify(result.userrole)
             : nextRole,
         );
-        localStorage.setItem("user_classification", result.classification || "");
+        localStorage.setItem("user_classification", result.classification ?? "");
         localStorage.setItem("profile_pic", nextProfilePic);
         localStorage.removeItem("Cashier");
         localStorage.setItem(
@@ -230,6 +228,20 @@ const PosLoginComponent = () => {
         setUserId(nextUserId);
         setProfilePic(nextProfilePic);
 
+        // Prepare the configured permissions before navigating to home.
+        // A temporary permissions failure must not reject valid credentials;
+        // the session hydrator will retry while keeping the cached permissions.
+        const loginAccessToken = localStorage.getItem("access_token");
+        try {
+          await hydratePosRoleAccessForHost(apiHost, { force: true });
+        } catch (error) {
+          console.warn("Role access will retry after login:", error);
+        }
+        if (
+          localStorage.getItem("access_token") !== loginAccessToken ||
+          localStorage.getItem("user_id") !== String(nextUserId)
+        ) return;
+
         window.dispatchEvent(new Event("storage"));
 
         setIsSuccessModalOpen(true);
@@ -238,9 +250,10 @@ const PosLoginComponent = () => {
       }
     } catch (error) {
       console.error("Login Error:", error);
+      setInvalidAuth(true);
+    } finally {
       setIsSubmitting(false);
       setIsYesNoModalOpen(false);
-      setInvalidAuth(true);
     }
   };
 
