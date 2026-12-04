@@ -121,12 +121,12 @@ test("menu and status proxy only approved fields, scope and private server heade
 test("submit preserves retry identity and overrides guest action and branch", async (t) => {
   const { host, apiUrl, port, calls } = await fixture(t);
   await host.configure(config(apiUrl));
-  const body = JSON.stringify({ request_id: "same-retry-key", action: "accept", category_code: "EVIL", unit_code: "EVIL", items: [{ product_id: "P1", quantity: 2 }] });
+  const body = JSON.stringify({ request_id: "same-retry-key", action: "accept", category_code: "EVIL", unit_code: "EVIL", allergy_notes: "Peanuts\nShellfish", items: [{ product_id: "P1", quantity: 2 }] });
   for (let i = 0; i < 2; i++) {
     assert.equal((await request(port, "/qr-api/submit", { method: "POST", body, headers: { "Content-Type": "application/json" } })).status, 200);
   }
   assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0].body, { request_id: "same-retry-key", action: "submit", category_code: "Category", unit_code: "BU-1", items: [{ product_id: "P1", quantity: 2 }] });
+  assert.deepEqual(calls[0].body, { request_id: "same-retry-key", action: "submit", category_code: "Category", unit_code: "BU-1", allergy_notes: "Peanuts\nShellfish", items: [{ product_id: "P1", quantity: 2 }] });
   assert.equal(calls[0].body.request_id, calls[1].body.request_id);
 });
 

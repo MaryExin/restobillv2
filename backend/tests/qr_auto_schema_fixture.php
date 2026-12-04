@@ -34,7 +34,7 @@ function qrSchemaSnapshot(PDO $pdo): array
 {
     $snapshot = [];
     foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {
-        if (str_starts_with($table, 'tbl_pos_qr_')) continue;
+        if (str_starts_with($table, 'tbl_pos_qr_') || $table === 'tbl_pos_order_allergy_logs') continue;
         $rows = array_map('serialize', $pdo->query('SELECT * FROM ' . lightemIdentifier($table))->fetchAll(PDO::FETCH_ASSOC));
         sort($rows, SORT_STRING);
         $snapshot[$table] = $rows;
@@ -106,7 +106,8 @@ $tables = $pdo->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TA
 $columns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='tbl_pos_qr_orders' ORDER BY ORDINAL_POSITION")->fetchAll(PDO::FETCH_COLUMN);
 $collations = $pdo->query("SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME LIKE 'tbl_pos_qr_%'")->fetchAll(PDO::FETCH_COLUMN);
 $baseline = json_decode((string)file_get_contents($fixture . '/baseline.json'), true, 512, JSON_THROW_ON_ERROR);
-echo json_encode(['tables' => $tables, 'columns' => $columns, 'collations' => $collations,
+$hasAllergies = (bool)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='tbl_pos_order_allergy_logs'")->fetchColumn();
+echo json_encode(['allergy_logs' => $hasAllergies ? (int)$pdo->query('SELECT COUNT(*) FROM tbl_pos_order_allergy_logs')->fetchColumn() : null, 'tables' => $tables, 'columns' => $columns, 'collations' => $collations,
     'ordinary_rows_unchanged' => qrSchemaSnapshot($pdo) === $baseline,
     'payment_storage_ready' => (int)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('tbl_pos_transactions_payments','tbl_pos_transactions_other_charges','tbl_pos_transactions_customers','tbl_pos_transactions_discounts','lkp_loyalty_cs_name','tbl_pos_loyalty_discounts')")->fetchColumn() === 6,
     'orders' => in_array('tbl_pos_qr_orders', $tables, true) ? (int)$pdo->query('SELECT COUNT(*) FROM tbl_pos_qr_orders')->fetchColumn() : null,

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { posAuthenticatedFetch } from "../../utils/posAuthenticatedFetch";
-import { getOrderItemDisplayName } from "../../utils/orderItemDisplayName";
+import { getOrderPrintRows } from "../../utils/orderPrintRows";
 
 const peso = (value) =>
   Number(value || 0).toLocaleString("en-PH", {
@@ -68,6 +68,11 @@ const PosPaymentReceipt = React.forwardRef(
     },
     ref,
   ) => {
+    const printRows = getOrderPrintRows(items, {
+      quantity: (item) => Number(item.sales_quantity || 0),
+      unitPrice: (item) => Number(item.selling_price || 0),
+      lineAmount: (item) => Number(item.sales_quantity || 0) * Number(item.selling_price || 0),
+    });
     const [terminalConfig, setTerminalConfig] = useState({
       categoryCode: categoryCode || transaction?.Category_Code || "",
       unitCode: unitCode || transaction?.Unit_Code || "",
@@ -539,28 +544,26 @@ const PosPaymentReceipt = React.forwardRef(
             </tr>
           </thead>
           <tbody>
-            {items.map((item, index) => {
-              const qty = Number(item.sales_quantity || 0);
-              const price = Number(item.selling_price || 0);
-              const lineTotal = qty * price;
+            {printRows.map((row, index) => {
+              const item = row.source;
+              const qty = row.quantity;
+              const lineTotal = row.amount;
 
               return (
                 <tr key={item.ID || index}>
-                  <td style={{ padding: "2px 0", verticalAlign: "top" }}>
-                    •{" "}
-                    {getOrderItemDisplayName(
-                      item.item_name || item.product_id || "-",
-                    ).toUpperCase()}
+                  <td colSpan={row.combined ? 2 : undefined} style={{ padding: "2px 0", verticalAlign: "top" }}>
+                    <div>{row.combined ? <span style={{ display: "inline-block", minWidth: `${Math.max(3, String(qty).length + 2)}ch` }}>{qty}</span> : "• "}{row.name.toUpperCase()}</div>
+                    {row.flavors && <div style={{ paddingLeft: `${Math.max(3, String(qty).length + 2)}ch`, overflowWrap: "anywhere" }}>{row.flavors}</div>}
                   </td>
-                  <td
+                  {!row.combined && <td
                     style={{
                       textAlign: "center",
                       padding: "2px 0",
                       verticalAlign: "top",
                     }}
                   >
-                    {qty} {item.unit_of_measure || ""}
-                  </td>
+                    {`${qty} ${item.unit_of_measure || ""}`}
+                  </td>}
                   <td
                     style={{
                       textAlign: "right",

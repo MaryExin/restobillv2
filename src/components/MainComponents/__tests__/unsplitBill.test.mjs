@@ -198,6 +198,7 @@ function listHarness(data = [source, child]) {
     "./ModalDiscountTransaction": BillingStub,
     "./SplitBillModal": SplitStub,
     "./UnsplitBillModal": UnsplitStub,
+    "../../utils/prepareOrderPrintItems": { prepareOrderPrintItems: async ({ items }) => items },
   }, { fetch: (url) => new Promise((resolve) => { requests.push({ url, resolve }); }) }, {
     tableselected: "Table 1", data, dateFrom: "2026-10-27", setshowtranslistpertable() {},
     onTransactionsChanged: () => parentRefreshes.push(true),

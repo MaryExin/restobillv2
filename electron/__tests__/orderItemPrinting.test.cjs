@@ -98,6 +98,17 @@ function orderItem(name, id, price = 267.5) {
   };
 }
 
+function pizzaPair(quantity = 1) {
+  return [
+    orderItem('5 CHEESE 12" HALF', "5CHEESE-HALF", 267.5),
+    orderItem('ALL MEAT HALF 12"', "ALLMEAT-HALF", 300),
+  ].map((item) => ({
+    ...item, item_category: "PIZZA HALF", quantity, sales_quantity: quantity, qty: quantity,
+    subtotal: item.price * quantity,
+    itemInstruction: '2-flavor pizza 12": 5 CHEESE + ALL MEAT\nSauce on side',
+  }));
+}
+
 test("every itemized ESC/POS receipt labels combinations without changing raw items or amounts", async () => {
   const { handlers, printed, errors, context } = await loadPrinting();
   const items = [
@@ -231,4 +242,170 @@ test("ESC/POS QR titles wrap long flavor names without truncating the combinatio
   assert.match(text, /PEPPERONI W\/ JALAPENO AND ANCHOVY 16" \(COMBINE FLAVOR\)/);
   assert.match(text, /QR:LONG-PIZZA-HALF/);
   assert.equal(item.name, 'PEPPERONI W/ JALAPENO AND ANCHOVY 16" HALF');
+});
+
+test("paired flavors print as quantity, size and indented flavors on every order receipt", async () => {
+  const { handlers, printed, errors } = await loadPrinting();
+  const items = pizzaPair();
+  const data = deepFreeze({
+    items, detailedproduct: items, table: "TEST", total: 567.5,
+    transaction: { transaction_id: "PAIR-ONLY", Discount: 0 },
+    computed: { grossTotal: 567.5, netAfterDiscount: 567.5, amountDue: 567.5 },
+  });
+  const before = JSON.stringify(data);
+  for (const [channel, extra, kitchen] of [
+    ["print-escpos", { printMode: "new" }, true],
+    ["print-escpos", { printMode: "additional" }, true],
+    ["print-escpos-duplicate", {}, true],
+    ["print-escposdiscount", {}, false],
+    ["print-escpospospaymentreceipt", {}, false],
+    ["print-escpospospaymentreceipt", { isDuplicateCopy: true }, false],
+    ["print-escposbilling", {}, false],
+    ["print-escpos-void-refund", { type: "void" }, false],
+    ["print-escpos-void-refund", { type: "refund" }, false],
+  ]) {
+    const result = await handlers.get(channel)({}, { ...data, ...extra });
+    assert.equal(result.success, true, `${channel}: ${JSON.stringify(errors)}`);
+    const text = printed.at(-1).text;
+    assert.equal((text.match(/2 FLVRS/g) || []).length, 1, `${channel} emits one combined heading`);
+    assert.match(text, /1   2 FLVRS 12"[^\n]*\n    5 Cheese, All Meat\n/, channel);
+    assert.doesNotMatch(text, /2-flavor pizza|5 CHEESE 12"|ALL MEAT 12"/, channel);
+    if (kitchen) {
+      assert.match(text, /    \*\* Sauce on side\n/);
+      assert.doesNotMatch(text, /\b1X\b/);
+    } else {
+      assert.match(text, /1   2 FLVRS 12"[^\n]*567\.50V?\n/);
+      assert.doesNotMatch(text, /267\.50|300\.00/);
+    }
+    assert.equal(JSON.stringify(data), before, `${channel} leaves quantities, prices and SKUs untouched`);
+  }
+  assert.equal(errors.length, 0);
+});
+
+test("void and refund combined lines add stored subtotals while other receipts retain price-times-quantity", async () => {
+  const { handlers, printed, errors } = await loadPrinting();
+  const items = pizzaPair(2).map((item, index) => ({ ...item, subtotal: index === 0 ? 500 : 550 }));
+  const data = deepFreeze({ items, detailedproduct: items, total: 1050 });
+  for (const type of ["void", "refund"]) {
+    assert.equal((await handlers.get("print-escpos-void-refund")({}, { ...data, type })).success, true);
+    assert.match(printed.at(-1).text, /2   2 FLVRS 12"[^\n]*1,050\.00V/);
+  }
+  assert.equal((await handlers.get("print-escposbilling")({}, data)).success, true, JSON.stringify(errors));
+  assert.match(printed.at(-1).text, /2   2 FLVRS 12"[^\n]*1,135\.00/);
+  assert.equal(items[0].sales_quantity, 2);
+  assert.equal(items[1].subtotal, 550);
+});
+
+test("kitchen pairs compatible categories only within the same printer job", async () => {
+  const items = pizzaPair();
+  items[1].item_category = "PIZZA";
+  const data = deepFreeze({ items });
+  const shared = await loadPrinting({ categories: { newTransaction: {
+    lan: { categories: ["PIZZA HALF", "PIZZA"], connection: "network:192.0.2.1:9100" },
+  } } });
+  assert.equal((await shared.handlers.get("print-escpos")({}, data)).success, true, JSON.stringify(shared.errors));
+  assert.equal(shared.printed.length, 1);
+  assert.match(shared.printed[0].text, /1   2 FLVRS 12"\n    5 Cheese, All Meat/);
+
+  const split = await loadPrinting({ categories: { newTransaction: {
+    lan: { categories: ["PIZZA HALF"], connection: "network:192.0.2.1:9100" },
+    usb: { categories: ["PIZZA"], connection: "usb:auto" },
+  } } });
+  assert.equal((await split.handlers.get("print-escpos")({}, data)).success, true, JSON.stringify(split.errors));
+  assert.equal(split.printed.length, 2);
+  assert.match(split.printed[0].text, /5 CHEESE 12" \(COMBINE FLAVOR\)/);
+  assert.match(split.printed[1].text, /ALL MEAT 12" \(COMBINE FLAVOR\)/);
+  for (const output of split.printed) {
+    assert.doesNotMatch(output.text, /2 FLVRS/);
+    assert.match(output.text, /1X/);
+  }
+});
+
+test("platter and cross-category chicken pairs retain both flavors on kitchen and payment prints", async () => {
+  const { handlers, printed, errors } = await loadPrinting();
+  const items = [
+    { ...orderItem("5 ALARM HALF", "ALARM"), itemInstruction: "2-flavor chicken wings platter: 5 ALARM + GARLIC PARMESAN" },
+    { ...orderItem("GARLIC PARMESAN HALF", "GARLIC"), itemInstruction: "2-flavor chicken wings platter: 5 ALARM + GARLIC PARMESAN" },
+    { ...orderItem("BUFFALO WINGS SOLO HALF", "BUFFALO"), item_category: "BUFFALO WINGS", itemInstruction: "2-flavor chicken Solo: BUFFALO WINGS Original + GJ FRIED CHICKEN" },
+    { ...orderItem("GJ FRIED CHICKEN SOLO HALF", "CHICKEN"), item_category: "GJ FRIED CHICKEN", itemInstruction: "2-flavor chicken Solo: BUFFALO WINGS Original + GJ FRIED CHICKEN" },
+  ];
+  const data = deepFreeze({ items });
+  for (const channel of ["print-escpos", "print-escpospospaymentreceipt"]) {
+    assert.equal((await handlers.get(channel)({}, data)).success, true, JSON.stringify(errors));
+    const text = printed.at(-1).text;
+    assert.match(text, /2   2 FLVRS WHOLE PLATTER/);
+    assert.match(text, /    5 Alarm, Garlic Parmesan/);
+    assert.match(text, /2   2 FLVRS SOLO/);
+    assert.match(text, /    Buffalo Wings Original, GJ Fried\n    Chicken/);
+    assert.equal((text.match(/2 FLVRS/g) || []).length, 2);
+    if (channel === "print-escpospospaymentreceipt") {
+      assert.equal((text.match(/1,070\.00V/g) || []).length, 2);
+    }
+  }
+});
+
+test("paired QR labels preserve each SKU's barcode, copy count and price in both printer languages", async () => {
+  for (const language of ["escpos", "tspl"]) {
+    const { handlers, printed, errors } = await loadPrinting({
+      printerConfig: `qr_language: ${language}\nqr: network:192.0.2.1:9100`,
+    });
+    const items = pizzaPair().flatMap((item, index) => [1, 2].map((copy) => ({
+      ...item, printCombinationName: '2 FLVRS 12"', printCombinationFlavors: "5 Cheese, All Meat",
+      qrItemNumber: index + 1, qrCopyNumber: copy, qrCopyPerItem: 2,
+      qrValue: `ORIGINAL:${item.code}:${copy}`,
+    })));
+    const data = deepFreeze({ items, table: "TEST" });
+    const before = JSON.stringify(data);
+    assert.equal((await handlers.get("print-escposqr")({}, data)).success, true, JSON.stringify(errors));
+    assert.equal(printed.length, 1);
+    const text = printed[0].text;
+    assert.equal((text.match(/2 FLVRS/g) || []).length, 4);
+    assert.equal((text.match(/5 Cheese, All Meat/g) || []).length, 4);
+    for (const item of items) assert(text.includes(item.qrValue), `barcode ${item.qrValue} stays intact`);
+    assert.equal((text.match(/267\.50/g) || []).length, 2);
+    assert.equal((text.match(/300\.00/g) || []).length, 2);
+    if (language === "tspl") {
+      assert.equal((text.match(/PRINT 1,1/g) || []).length, 4);
+      assert(text.includes('1   2 FLVRS 12\\["]'), "TSPL escapes and preserves the inch symbol");
+      assert.match(text, /TEXT 79,31,"2",0,1,1,"5 Cheese, All Meat"/);
+    } else {
+      assert.equal((text.match(/1   2 FLVRS 12"/g) || []).length, 4);
+      assert.equal((text.match(/\n\x1bE\x00    5 Cheese, All Meat\n/g) || []).length, 4);
+      assert.match(text, /ITEM 1 COPY 1\/2/);
+      assert.match(text, /ITEM 2 COPY 2\/2/);
+    }
+    assert.equal(JSON.stringify(data), before);
+  }
+});
+
+test("TSPL combined subtitles wrap without losing any flavor words", async () => {
+  const { handlers, printed, errors } = await loadPrinting({
+    printerConfig: "qr_language: tspl\nqr: network:192.0.2.1:9100",
+  });
+  const flavors = "Pepperoni With Jalapeno And Anchovy, Bacon Cheeseburger";
+  const item = deepFreeze({ ...pizzaPair()[0], printCombinationName: '2 FLVRS 12"', printCombinationFlavors: flavors });
+  assert.equal((await handlers.get("print-escposqr")({}, { items: [item] })).success, true, JSON.stringify(errors));
+  const lines = [...printed[0].text.matchAll(/TEXT 79,\d+,"2",0,1,1,"([^"]+)"/g)].map((match) => match[1]);
+  assert(lines.length > 1);
+  assert.equal(lines.join(" "), flavors);
+});
+
+test("TSPL rejects oversized combined captions or QR symbols before sending any label", async () => {
+  const sample = {
+    ...pizzaPair()[0], printCombinationName: '2 FLVRS 12"', printCombinationFlavors: "5 Cheese, All Meat",
+    qrValue: "ITEM:BD-bb539a496e0b|TABLE:Table 05|TX:1000000001|NO:1",
+  };
+  for (const [extraConfig, item] of [
+    ["", { ...sample, printCombinationFlavors: "Very Long Flavor Name With Lots Of Words ".repeat(8).trim() }],
+    ["\nqr_size: 8", sample],
+  ]) {
+    const { handlers, printed } = await loadPrinting({
+      printerConfig: `qr_language: tspl\nqr: network:192.0.2.1:9100${extraConfig}`,
+    });
+    const result = await handlers.get("print-escposqr")({}, deepFreeze({ items: [sample, item], table: "Table 05" }));
+    assert.equal(result.success, false);
+    assert.match(result.message, /label is too small/);
+    assert.match(result.message, /PDF/);
+    assert.equal(printed.length, 0, "PDF fallback can handle the whole batch without partial physical labels");
+  }
 });

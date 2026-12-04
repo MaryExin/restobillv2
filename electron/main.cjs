@@ -31,6 +31,22 @@ function loadOrderItemDisplayName() {
   return orderItemDisplayNameModule;
 }
 
+let orderPrintRowsModule;
+function loadOrderPrintRows() {
+  orderPrintRowsModule ??= import("./orderPrintRows.mjs");
+  return orderPrintRowsModule;
+}
+
+function escposCombinationText(row, nameWidth = 42, suffix = "") {
+  const prefix = `${row.quantity}   `;
+  const indent = " ".repeat(prefix.length);
+  return {
+    names: escposWrapText(`${row.name}${suffix}`, Math.max(1, nameWidth - prefix.length))
+      .map((line, index) => (index === 0 ? prefix : indent) + line),
+    flavors: escposWrapText(row.flavors, 42 - prefix.length).map((line) => indent + line),
+  };
+}
+
 const OPEN_DEVTOOLS_IN_PACKAGED = false;
 const DEV_SERVER_URL = "http://localhost:5173";
 
@@ -2105,6 +2121,7 @@ async function buildEscposOrderReceiptBuffer({
   categoryLabel,
 }) {
   const { getOrderItemDisplayName } = await loadOrderItemDisplayName();
+  const { getOrderPrintRows } = await loadOrderPrintRows();
   const LINE_WIDTH = 42;
   const repeat = (char, length) => String(char || "").repeat(length || 0);
   const formatLeftRight = (left, right) => {
@@ -2183,12 +2200,18 @@ async function buildEscposOrderReceiptBuffer({
     chunks.push(txt("Cart is empty"));
     chunks.push(nl());
   } else {
-    // Build category groups (preserve insertion order, sort categories)
+    // Each call already contains only the items routed to this printer. Pair
+    // here so compatible flavors can span menu categories on the same printer.
     const grouped = {};
-    safeItems.forEach((item) => {
-      const cat = String(item?.item_category || "").trim().toUpperCase() || "OTHERS";
+    getOrderPrintRows(safeItems, {
+      quantity: (item) => Number(item?.quantity || 0),
+      unitPrice: (item) => Number(item?.price || 0),
+      lineAmount: (item) => Number(item?.quantity || 0) * Number(item?.price || 0),
+    }).forEach((row) => {
+      const cat = [...new Set(row.sources.map((item) =>
+        String(item?.item_category || "").trim().toUpperCase() || "OTHERS"))].join(" / ");
       if (!grouped[cat]) grouped[cat] = [];
-      grouped[cat].push(item);
+      grouped[cat].push(row);
     });
 
     const sortedGroups = Object.entries(grouped).sort((a, b) =>
@@ -2199,7 +2222,8 @@ async function buildEscposOrderReceiptBuffer({
       // Category header: -- BEVERAGES --
       chunks.push(alignCenter);
       chunks.push(boldOn);
-      wrapText(`-- ${getOrderItemDisplayName(cat).toUpperCase()} --`, LINE_WIDTH)
+      const categoryTitle = cat.split(" / ").map((category) => getOrderItemDisplayName(category)).join(" / ");
+      wrapText(`-- ${categoryTitle.toUpperCase()} --`, LINE_WIDTH)
         .forEach((line) => {
           chunks.push(txt(line));
           chunks.push(nl());
@@ -2207,7 +2231,17 @@ async function buildEscposOrderReceiptBuffer({
       chunks.push(boldOff);
       chunks.push(alignLeft);
 
-      catItems.forEach((item) => {
+      catItems.forEach((row) => {
+        const item = row.source;
+        if (row.combined) {
+          const display = escposCombinationText(row);
+          [...display.names, ...display.flavors].forEach((line) => chunks.push(txt(line), nl()));
+          if (row.instruction) {
+            escposWrapText(`** ${row.instruction}`, LINE_WIDTH - 4)
+              .forEach((line) => chunks.push(txt(`    ${line}`), nl()));
+          }
+          return;
+        }
         const qty = `${String(item?.quantity || 0)}X`;
         const noteText = item?.itemInstruction ? ` ** ${item.itemInstruction}` : "";
         const rightPart = qty + noteText;
@@ -2315,6 +2349,7 @@ function escposQrStorePrint(value = "", size = 8, errorLevel = 48) {
 
 async function buildTsplQrItemsBuffer(data = {}) {
   const { getOrderItemDisplayName } = await loadOrderItemDisplayName();
+  const { getOrderPrintLabel } = await loadOrderPrintRows();
   const items = Array.isArray(data.items) ? data.items : [];
   const table = String(data.table || "").trim();
 
@@ -2336,6 +2371,7 @@ async function buildTsplQrItemsBuffer(data = {}) {
 
   const chunks = [];
   items.forEach((item, index) => {
+    const label = getOrderPrintLabel(item);
     const name = cleanText(
       getOrderItemDisplayName(item.name || item.originalName || item.code || "ITEM")
         .replace(/\bB1T1\s*Copy\b/gi, "")
@@ -2355,14 +2391,61 @@ async function buildTsplQrItemsBuffer(data = {}) {
       `DIRECTION 1`,
       `REFERENCE 0,0`,
       `CLS`,
-      `TEXT ${textX},${textY},"3",0,1,1,"${name.slice(0, 28)}"`,
-      `TEXT ${textX},${textY + 30},"2",0,1,1,"Customer: ${table.slice(0, 20)}"`,
-      `TEXT ${textX},${textY + 60},"2",0,1,1,"AMOUNT: P${price}"`,
-      `TEXT ${textX},${textY + 90},"2",0,1,1,"${itemText.slice(0, 28)}"`,
-      `QRCODE ${qrX},${qrY},L,${qrSize},A,0,"${qrValue}"`,
+    ];
+    if (label.flavors) {
+      // TSPL represents an embedded double quote as \["]. Retain the inch
+      // symbol in the heading and wrap both flavors instead of clipping them.
+      const quoteText = (value) => String(value).replace(/[^\x20-\x7E]/g, " ")
+        .replace(/\\/g, " ").replace(/"/g, '\\["]');
+      const rightEdge = labelWidthMm * 8 - 15;
+      const prefix = "1   ";
+      const flavorX = textX + prefix.length * 16;
+      const nameWidth = Math.max(prefix.length + 1, Math.floor((rightEdge - textX) / 16));
+      const heading = escposCombinationText({ quantity: 1, name: label.name, flavors: "" }, nameWidth);
+      let nextY = textY;
+      heading.names.forEach((line) => {
+        tsplLines.push(`TEXT ${textX},${nextY},"3",0,1,1,"${quoteText(line)}"`);
+        nextY += 30;
+      });
+      escposWrapText(label.flavors, Math.max(1, Math.floor((rightEdge - flavorX) / 12))).forEach((line) => {
+        tsplLines.push(`TEXT ${flavorX},${nextY},"2",0,1,1,"${quoteText(line)}"`);
+        nextY += 24;
+      });
+      const codeY = Math.max(qrY, nextY + 8);
+      // Metadata stays to the left of the barcode, including longer copy labels.
+      const detailsWidth = Math.max(1, Math.floor((qrX - textX - 12) / 12));
+      nextY += 8;
+      [`Customer: ${cleanText(table)}`, `AMOUNT: P${price}`, itemText].forEach((detail) => {
+        escposWrapText(detail, detailsWidth).forEach((line) => {
+          tsplLines.push(`TEXT ${textX},${nextY},"2",0,1,1,"${quoteText(line)}"`);
+          nextY += 24;
+        });
+      });
+      // The existing scanner dependency supplies the encoder. Check the whole
+      // label before sending any bytes, allowing the normal PDF fallback when
+      // captions or the configured QR size exceed the physical stock.
+      const QrEncoder = require("@zxing/library/cjs/core/qrcode/encoder/Encoder").default;
+      const QrErrorLevel = require("@zxing/library/cjs/core/qrcode/decoder/ErrorCorrectionLevel").default;
+      const qrModules = QrEncoder.encode(qrValue, QrErrorLevel.L).getMatrix().getWidth();
+      const qrSpan = (qrModules + 8) * qrSize; // include a four-module quiet zone
+      if (nextY - 4 > labelHeightMm * 8 || codeY + qrSpan > labelHeightMm * 8
+        || qrX + qrSpan > labelWidthMm * 8 || textX < 0 || textY < 0 || qrX < 0 || codeY < 0) {
+        throw new Error("QR label is too small for the combined flavors. Increase the label size or reduce the QR size, then retry; this order can be saved as PDF.");
+      }
+      tsplLines.push(`QRCODE ${qrX},${codeY},L,${qrSize},A,0,"${qrValue}"`);
+    } else {
+      tsplLines.push(
+        `TEXT ${textX},${textY},"3",0,1,1,"${name.slice(0, 28)}"`,
+        `TEXT ${textX},${textY + 30},"2",0,1,1,"Customer: ${table.slice(0, 20)}"`,
+        `TEXT ${textX},${textY + 60},"2",0,1,1,"AMOUNT: P${price}"`,
+        `TEXT ${textX},${textY + 90},"2",0,1,1,"${itemText.slice(0, 28)}"`,
+        `QRCODE ${qrX},${qrY},L,${qrSize},A,0,"${qrValue}"`,
+      );
+    }
+    tsplLines.push(
       `PRINT 1,1`,
       ``,
-    ];
+    );
     chunks.push(Buffer.from(tsplLines.join("\r\n"), "ascii"));
   });
 
@@ -2371,6 +2454,7 @@ async function buildTsplQrItemsBuffer(data = {}) {
 
 async function buildEscposQrItemsBuffer(data = {}) {
   const { getOrderItemDisplayName } = await loadOrderItemDisplayName();
+  const { getOrderPrintLabel } = await loadOrderPrintRows();
   const LINE_WIDTH = 42;
   const items = Array.isArray(data.items) ? data.items : [];
   const table = String(data.table || "").trim();
@@ -2386,8 +2470,10 @@ async function buildEscposQrItemsBuffer(data = {}) {
   const cutPaper = Buffer.from([0x1d, 0x56, 0x00]);
 
   const nl = (count = 1) => Buffer.from("\n".repeat(count), "ascii");
-  const txt = (value) =>
-    Buffer.from(String(value || "").replace(/[^\x20-\x7E\n]/g, " ").trim(), "ascii");
+  const txt = (value, preserveIndent = false) => {
+    const text = String(value || "").replace(/[^\x20-\x7E\n]/g, " ");
+    return Buffer.from(preserveIndent ? text : text.trim(), "ascii");
+  };
   const centerText = (value, width = LINE_WIDTH) => {
     const raw = String(value || "").replace(/[^\x20-\x7E]/g, " ").trim();
     if (raw.length >= width) return raw.slice(0, width);
@@ -2398,6 +2484,7 @@ async function buildEscposQrItemsBuffer(data = {}) {
   chunks.push(initPrinter);
 
   items.forEach((item, index) => {
+    const label = getOrderPrintLabel(item);
     const name = getOrderItemDisplayName(item.name || item.originalName || item.code || "ITEM")
       .replace(/\bB1T1\s*Copy\b/gi, "")
       .replace(/\bB1T1\b/gi, "")
@@ -2409,13 +2496,21 @@ async function buildEscposQrItemsBuffer(data = {}) {
     const price = Number(item.price || 0).toFixed(2);
     const qrValue = String(item.qrValue || "");
 
-    chunks.push(alignCenter);
-    chunks.push(boldOn);
-    escposWrapText(name.toUpperCase(), LINE_WIDTH).forEach((line) => {
-      chunks.push(txt(centerText(line)));
-      chunks.push(nl());
-    });
-    chunks.push(boldOff);
+    if (label.flavors) {
+      const display = escposCombinationText({ quantity: 1, name: label.name, flavors: label.flavors });
+      chunks.push(alignLeft, boldOn);
+      display.names.forEach((line) => chunks.push(txt(line, true), nl()));
+      chunks.push(boldOff);
+      display.flavors.forEach((line) => chunks.push(txt(line, true), nl()));
+      chunks.push(alignCenter);
+    } else {
+      chunks.push(alignCenter, boldOn);
+      escposWrapText(name.toUpperCase(), LINE_WIDTH).forEach((line) => {
+        chunks.push(txt(centerText(line)));
+        chunks.push(nl());
+      });
+      chunks.push(boldOff);
+    }
 
     if (code) { chunks.push(txt(centerText(code))); chunks.push(nl()); }
     if (table) { chunks.push(txt(centerText(`TABLE: ${table}`))); chunks.push(nl()); }
@@ -2891,6 +2986,7 @@ app.whenReady().then(() => {
 
     try {
       const { getOrderItemDisplayName } = await loadOrderItemDisplayName();
+      const { getOrderPrintRows } = await loadOrderPrintRows();
       console.log("[ESC/POS DISCOUNT] Payload:", data);
 
       const chunks = [];
@@ -3092,7 +3188,12 @@ app.whenReady().then(() => {
         chunks.push(nl());
         chunks.push(alignLeft);
       } else {
-        safeItems.forEach((item) => {
+        getOrderPrintRows(safeItems, {
+          quantity: (item) => Number(item?.sales_quantity || 0),
+          unitPrice: (item) => Number(item?.selling_price || 0),
+          lineAmount: (item) => Number(item?.sales_quantity || 0) * Number(item?.selling_price || 0),
+        }).forEach((row) => {
+          const item = row.source;
           const qty = Number(item?.sales_quantity || 0);
           const price = Number(item?.selling_price || 0);
           const lineTotal = qty * price;
@@ -3101,6 +3202,15 @@ app.whenReady().then(() => {
             String(item?.isDiscountable || "")
               .trim()
               .toLowerCase() === "yes";
+
+          if (row.combined) {
+            const display = escposCombinationText(row, 28, isDiscountable ? " (D)" : "");
+            display.names.forEach((entry, index) => {
+              chunks.push(txt(index === 0 ? escposPadRight(entry, 28) + escposPadLeft(peso(row.amount), 14) : entry), nl());
+            });
+            display.flavors.forEach((entry) => chunks.push(txt(entry), nl()));
+            return;
+          }
 
           const itemLabel = getOrderItemDisplayName(
             item?.item_name || item?.product_id || item?.name || "-",
@@ -3227,6 +3337,7 @@ app.whenReady().then(() => {
 
     try {
       const { getOrderItemDisplayName } = await loadOrderItemDisplayName();
+      const { getOrderPrintRows } = await loadOrderPrintRows();
       console.log("[ESC/POS PAYMENT] Payload:", data);
 
       const chunks = [];
@@ -3482,11 +3593,25 @@ app.whenReady().then(() => {
       chunks.push(nl());
       chunks.push(boldOff);
 
-      safeItems.forEach((item, index) => {
+      getOrderPrintRows(safeItems, {
+        quantity: (item) => Number(item?.sales_quantity || 0),
+        unitPrice: (item) => Number(item?.selling_price || 0),
+        lineAmount: (item) => Number(item?.sales_quantity || 0) * Number(item?.selling_price || 0),
+      }).forEach((row) => {
+        const item = row.source;
         const qty = Number(item?.sales_quantity || 0);
         const price = Number(item?.selling_price || 0);
         const lineTotal = qty * price;
         const isDiscountable = escposYesNoToBool(item?.isDiscountable);
+        if (row.combined) {
+          const display = escposCombinationText(row, 28, isDiscountable ? " (D)" : "");
+          const amount = `${escposPeso(row.amount)}${item?.vatable === "Yes" ? "V" : ""}`;
+          display.names.forEach((line, index) => {
+            chunks.push(txt(index === 0 ? escposPadRight(line, 28) + escposPadLeft(amount, 14) : line), nl());
+          });
+          display.flavors.forEach((line) => chunks.push(txt(line), nl()));
+          return;
+        }
         const itemLabel = getOrderItemDisplayName(
           item?.item_name || item?.product_id || "-",
         ).toUpperCase();
@@ -4400,6 +4525,7 @@ app.whenReady().then(() => {
 
     try {
       const { getOrderItemDisplayName } = await loadOrderItemDisplayName();
+      const { getOrderPrintRows } = await loadOrderPrintRows();
       console.log("[ESC/POS BILLING] Payload:", data);
 
       const chunks = [];
@@ -4513,7 +4639,20 @@ app.whenReady().then(() => {
         chunks.push(nl());
         chunks.push(alignLeft);
       } else {
-        items.forEach((item) => {
+        getOrderPrintRows(items, {
+          quantity: (item) => safeNumber(item?.sales_quantity),
+          unitPrice: (item) => safeNumber(item?.selling_price),
+          lineAmount: (item) => safeNumber(item?.sales_quantity) * safeNumber(item?.selling_price),
+        }).forEach((row) => {
+          const item = row.source;
+          if (row.combined) {
+            const display = escposCombinationText(row, 28);
+            display.names.forEach((line, index) => {
+              chunks.push(txt(index === 0 ? padRight(line, 28) + padLeft(peso(row.amount), 14) : line), nl());
+            });
+            display.flavors.forEach((line) => chunks.push(txt(line), nl()));
+            return;
+          }
           const name = getOrderItemDisplayName(item?.item_name || "");
           const qty =
             `${item?.sales_quantity || 0} ${item?.unit_of_measure || ""}`.trim();
@@ -4644,6 +4783,7 @@ app.whenReady().then(() => {
 
     try {
       const { getOrderItemDisplayName } = await loadOrderItemDisplayName();
+      const { getOrderPrintRows } = await loadOrderPrintRows();
       console.log("[ESC/POS VOID/REFUND] Payload:", data);
 
       const {
@@ -4745,8 +4885,23 @@ app.whenReady().then(() => {
         chunks.push(boldOff);
         chunks.push(div(), nl());
 
-        safeItems.forEach((item) => {
+        getOrderPrintRows(safeItems, {
+          quantity: (item) => Number(item?.sales_quantity || 0),
+          unitPrice: (item) => Number(item?.selling_price || 0),
+          lineAmount: (item) => Number(item?.subtotal || 0) || Number(item?.sales_quantity || 0) * Number(item?.selling_price || 0),
+        }).forEach((row) => {
+          const item = row.source;
           const isDiscountable = escposYesNoToBool(item?.isDiscountable);
+          if (row.combined) {
+            const nameWidth = LINE_WIDTH - 14 - 1;
+            const display = escposCombinationText(row, nameWidth, isDiscountable ? " (D)" : "");
+            const amount = `${peso(row.amount)}${item?.vatable === "Yes" ? "V" : ""}`;
+            display.names.forEach((line, index) => {
+              chunks.push(txt(index === 0 ? padRight(line, nameWidth) + padLeft(amount, 14) : line), nl());
+            });
+            display.flavors.forEach((line) => chunks.push(txt(line), nl()));
+            return;
+          }
           const name     = `${getOrderItemDisplayName(item.item_name || item.product_id || "-").toUpperCase()}${isDiscountable ? " (D)" : ""}`;
           const qty      = String(Number(item.sales_quantity || 0));
           const lineTotal =

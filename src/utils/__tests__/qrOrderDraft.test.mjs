@@ -11,18 +11,75 @@ test("LAN HTTP browser without randomUUID gets a cryptographic UUID v4", () => {
 
 test("submission omits browser prices and uses verified API keys", () => {
   assert.deepEqual(prepareQrSubmission(draft, null, () => "id-1"), {
-    request_id: "id-1", order_type: "DINE IN", table_number: "Table 01", customer_name: "Ana", customer_head_count: 2, notes: "No rush", items: [{ product_id: "BD-one", quantity: 2, item_instruction: "Mild" }],
+    request_id: "id-1", order_type: "DINE IN", table_number: "Table 01", customer_name: "Ana", customer_head_count: 2, notes: "", allergy_notes: "", items: [{ product_id: "BD-one", quantity: 2, item_instruction: "Mild" }],
   });
 });
 
-test("uncertain submissions retain exact request and id across storage/reload", () => {
+test("legacy uncertain submissions retain their exact notes, request and id across storage/reload", () => {
   const store = new Map();
   const storage = { getItem: (key) => store.get(key), setItem: (key, value) => store.set(key, value) };
-  const attempt = prepareQrSubmission(draft, null, () => "original-id");
+  const attempt = { ...prepareQrSubmission(draft, null, () => "original-id"), notes: "Legacy note already sent" };
   assert.equal(writeQrDraft(storage, "draft", { ...draft, attempt }), true);
   const restored = readQrDraft(storage, "draft");
+  assert.equal(restored.notes, "");
   const retry = prepareQrSubmission({ ...draft, notes: "changed" }, restored.attempt, () => { throw new Error("must not regenerate"); });
   assert.deepEqual(retry, attempt);
+  assert.strictEqual(retry, restored.attempt);
+});
+
+test("allergy declarations and per-dish instructions survive without general kitchen notes", () => {
+  const declared = { ...draft, allergy_notes: "  Peanuts — seat 2\nShellfish — seat 3  " };
+  const attempt = prepareQrSubmission(declared, null, () => "allergy-order");
+  assert.equal(attempt.allergy_notes, "Peanuts — seat 2\nShellfish — seat 3");
+  assert.equal(attempt.notes, "");
+  assert.equal(attempt.items[0].item_instruction, "Mild");
+  const store = new Map();
+  const storage = { getItem: (key) => store.get(key), setItem: (key, value) => store.set(key, value) };
+  assert.equal(writeQrDraft(storage, "draft", { ...declared, attempt }), true);
+  const restored = readQrDraft(storage, "draft");
+  assert.equal(restored.allergy_notes, declared.allergy_notes);
+  const retry = prepareQrSubmission({ ...restored, allergy_notes: "changed" }, restored.attempt);
+  assert.deepEqual(retry, attempt);
+});
+
+test("stale kitchen notes cannot enter a new submission after restoring an old draft", () => {
+  const saved = { ...draft, allergy_notes: "Peanuts", history: [{
+    receipt: { order_id: "old-order", tracking_token: "old-token", status: "accepted" },
+    items: draft.items, notes: "Historical note",
+  }] };
+  const restored = readQrDraft({ getItem: () => JSON.stringify(saved) }, "draft");
+  assert.equal(restored.notes, "");
+  assert.equal(restored.history[0].notes, "Historical note");
+  const submission = prepareQrSubmission(restored, null, () => "new-request");
+  assert.equal(submission.notes, "");
+  assert.equal(submission.allergy_notes, "Peanuts");
+  assert.equal(submission.items[0].item_instruction, "Mild");
+});
+
+test("old drafts and new visits start with no allergy declaration", () => {
+  assert.equal(readQrDraft({ getItem: () => JSON.stringify(draft) }, "draft").allergy_notes, "");
+  assert.equal(readQrDraft({ getItem: () => JSON.stringify({ ...draft, allergy_notes: null }) }, "draft").allergy_notes, "");
+  assert.equal(readQrDraft({ getItem: () => null }, "draft").allergy_notes, "");
+  assert.equal(prepareQrSubmission({ ...draft, allergy_notes: null }, null, () => "id").allergy_notes, "");
+  const legacyAttempt = { request_id: "before-allergies", notes: "No rush" };
+  assert.strictEqual(prepareQrSubmission({ ...draft, allergy_notes: "Peanuts" }, legacyAttempt), legacyAttempt);
+});
+
+test("blank allergy input stays optional and a full-length declaration is not truncated", () => {
+  assert.equal(prepareQrSubmission({ ...draft, allergy_notes: " \n " }, null, () => "blank").allergy_notes, "");
+  const notes = "a".repeat(1000);
+  assert.equal(prepareQrSubmission({ ...draft, allergy_notes: notes }, null, () => "full").allergy_notes, notes);
+});
+
+test("additional orders keep allergy declarations and history retains the original declaration", () => {
+  const order = { ...historyOrder("first", "accepted", 10, "open"), allergy_notes: "Peanuts" };
+  const continuing = { ...draft, allergy_notes: "Peanuts", history: [order] };
+  const submitted = prepareQrSubmission(continuing, null, () => "next");
+  assert.equal(submitted.allergy_notes, "Peanuts");
+  assert.equal(submitted.continuation_order_id, "first");
+  const refreshed = mergeQrReceiptUpdates(continuing.history, [{ order_id: "first", status: "accepted", allergy_notes: "Peanuts" }]);
+  assert.equal(refreshed[0].allergy_notes, "Peanuts");
+  assert.equal(refreshed[0].receipt.allergy_notes, "Peanuts");
 });
 
 test("take out never sends a leftover dine-in table", () => {

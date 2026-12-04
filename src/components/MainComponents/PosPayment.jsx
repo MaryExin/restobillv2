@@ -37,6 +37,7 @@ import { usePosDeveloperSession } from "../../hooks/usePosRoleAccessConfig";
 import useBusinessInfo from "../../hooks/useBusinessInfo";
 import { buildVoidRefundHtml } from "../../utils/BuildVoidRefundHtml";
 import { printWithPdfFallback } from "../../utils/printWithPdfFallback";
+import { prepareOrderPrintItems } from "../../utils/prepareOrderPrintItems";
 
 const KIOSK_DEFAULT_TABLE = "Table 01";
 
@@ -1350,11 +1351,15 @@ export default function PosPayment() {
       };
 
       try {
+        const printPayload = {
+          ...voidRefundPayload,
+          items: await prepareOrderPrintItems({ apiHost, transaction: row, items }),
+        };
         const result = await printWithPdfFallback({
           attempt: () =>
-            window.electronAPI.printEscPosVoidRefund(voidRefundPayload),
+            window.electronAPI.printEscPosVoidRefund(printPayload),
           buildFallbackHtml: () =>
-            buildVoidRefundHtml({ ...voidRefundPayload, businessInfo }),
+            buildVoidRefundHtml({ ...printPayload, businessInfo }),
           fileName: `${type}-slip-${row?.transaction_id || Date.now()}.pdf`,
         });
 

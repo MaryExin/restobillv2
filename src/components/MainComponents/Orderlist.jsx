@@ -35,6 +35,7 @@ import ModalDiscountTransaction from "./ModalDiscountTransaction";
 import useZustandLoginCred from "../../context/useZustandLoginCred";
 import ModalYesNoReusable from "../Modals/ModalYesNoReusable";
 import ButtonComponent from "./Common/ButtonComponent";
+import OrderAllergyField from "./Common/OrderAllergyField";
 import {
   BuildBillingReceiptHtml,
   BuildOrderReceiptHtml,
@@ -64,6 +65,9 @@ import { isPlatterVariantGroup, createPlatterCombination, getPlatterCombinationP
 import { isChickenVariantGroup, getChickenCombinationSizes, getChickenCombinationChoices, createChickenCombination, getChickenCombinationInstruction } from "../../utils/menuChickenCombination";
 import { orderCombinationKey, isSameOrderCombination, groupOrderCombinationCartRows, getOrderCombinationSourceItem, isGroupedOrderItem } from "../../utils/orderCombinationCart";
 import { getOrderItemDisplayName } from "../../utils/orderItemDisplayName";
+import { buildOrderPrintInstructions, hasUnsavedOrderAllergies } from "../../utils/orderAllergyNotes";
+import { withOrderPrintLabels } from "../../utils/orderPrintRows";
+import { prepareOrderPrintItems } from "../../utils/prepareOrderPrintItems";
 
 const mapPricingProduct = (item, index) => ({
   id: item.product_id || `${item.sku || "ITEM"}-${index}`,
@@ -107,6 +111,7 @@ const Orderlist = ({
   transactionId,
   onOrderSaved,
   initialHeadCount,
+  initialAllergyNotes = "",
 }) => {
   const defaultPrinterName = useGetDefaultPrinter();
   const { businessInfo } = useBusinessInfo();
@@ -222,6 +227,16 @@ const Orderlist = ({
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showClearCartModal, setShowClearCartModal] = useState(false);
   const [instructions, setInstructions] = useState("");
+  const [allergyNotes, setAllergyNotes] = useState(transactionId ? "" : initialAllergyNotes);
+  const [allergyNotesLoading, setAllergyNotesLoading] = useState(Boolean(transactionId));
+  const allergyNotesRef = useRef(transactionId ? "" : initialAllergyNotes);
+  const originalAllergyNotesRef = useRef(transactionId ? null : "");
+  const allergyNotesEditedRef = useRef(false);
+  const changeAllergyNotes = (value) => {
+    allergyNotesEditedRef.current = true;
+    allergyNotesRef.current = value;
+    setAllergyNotes(value);
+  };
 
   const [showBillingModal, setShowBillingModal] = useState(false);
   const [billingTab, setBillingTab] = useState("pending");
@@ -435,8 +450,23 @@ const Orderlist = ({
     loadPrinters();
   }, [defaultPrinterName]);
 
+  const checkAllergiesBeforePrinting = () => {
+    if ((transactionId || internalTransactionIdRef.current) && originalAllergyNotesRef.current === null) {
+      alert("Wait for the saved customer allergies to load before printing.");
+      return false;
+    }
+    if (hasUnsavedOrderAllergies(allergyNotesRef.current, originalAllergyNotesRef.current)) {
+      alert("Save the customer allergy changes first, then reopen the order to reprint.");
+      setShowSaveConfirmModal(true);
+      return false;
+    }
+    return true;
+  };
+
   const handlePrintAdditionalOrderElectron = async (transactionIds) => {
+    if (!checkAllergiesBeforePrinting()) return;
     try {
+      const printInstructions = buildOrderPrintInstructions(instructions, allergyNotesRef.current);
       const resolvedTransactionId = transactionId
         ? transactionId
         : transactionIds;
@@ -448,7 +478,7 @@ const Orderlist = ({
             table: tableselected,
             items: additionalCartItems,
             total: additionalTotalPrice,
-            instructions,
+            instructions: printInstructions,
             transactionId: resolvedTransactionId,
             printMode: resolvedPrintMode,
             printerName: printerName || defaultPrinterName || "",
@@ -461,7 +491,7 @@ const Orderlist = ({
             },
             totalPrice: additionalTotalPrice,
             tableselected,
-            instructions,
+            instructions: printInstructions,
             transactionId: resolvedTransactionId,
             printMode: resolvedPrintMode,
           }),
@@ -497,7 +527,9 @@ const Orderlist = ({
   };
 
   const handlePrintAllElectron = async (printMode = "auto") => {
+    if (!checkAllergiesBeforePrinting()) return;
     try {
+      const printInstructions = buildOrderPrintInstructions(instructions, allergyNotesRef.current);
       const resolvedPrintMode =
         printMode === "auto"
           ? transactionId
@@ -512,7 +544,7 @@ const Orderlist = ({
               table: tableselected,
               items: cartSummaryItems,
               total: totalPrice,
-              instructions,
+              instructions: printInstructions,
               transactionId,
             });
           }
@@ -521,7 +553,7 @@ const Orderlist = ({
             table: tableselected,
             items: cartSummaryItems,
             total: totalPrice,
-            instructions,
+            instructions: printInstructions,
             transactionId,
             printerName: printerName || defaultPrinterName || "",
             printMode: resolvedPrintMode,
@@ -535,7 +567,7 @@ const Orderlist = ({
             },
             totalPrice,
             tableselected,
-            instructions,
+            instructions: printInstructions,
             transactionId,
             printMode: resolvedPrintMode,
           }),
@@ -571,6 +603,7 @@ const Orderlist = ({
 
   const handleBillingPrintElectron = async (transaction, detailedItems) => {
     try {
+      const printItems = await prepareOrderPrintItems({ apiHost, transaction, items: detailedItems });
       const billingTitle = transaction?.billing_no
         ? `billing-${transaction.billing_no}`
         : transaction?.transaction_id
@@ -581,14 +614,14 @@ const Orderlist = ({
         attempt: () =>
           window.electronAPI.printEscPosBilling({
             transaction,
-            detailedproduct: detailedItems,
+            detailedproduct: printItems,
             printerName: printerName || defaultPrinterName || "",
             title: billingTitle,
           }),
         buildFallbackHtml: () =>
           BuildBillingReceiptHtml({
             transaction,
-            detailedproduct: detailedItems,
+            detailedproduct: printItems,
             businessInfo,
             title: billingTitle,
           }),
@@ -916,8 +949,17 @@ const Orderlist = ({
   ]);
 
   useEffect(() => {
+    originalAllergyNotesRef.current = transactionId ? null : "";
+    allergyNotesEditedRef.current = false;
+    allergyNotesRef.current = transactionId ? "" : initialAllergyNotes;
+    setAllergyNotes(transactionId ? "" : initialAllergyNotes);
+    setAllergyNotesLoading(Boolean(transactionId));
+  }, [transactionId, tableselected, initialAllergyNotes]);
+
+  useEffect(() => {
     originalOrderItemsRef.current = null;
     if (!apiHost || !transactionId) return;
+    let cancelled = false;
 
     fetch(
       `${apiHost}/api/view_table_transaction.php?transaction_id=${transactionId}`,
@@ -927,7 +969,17 @@ const Orderlist = ({
         return res.json();
       })
       .then((data) => {
-        if (!data) return;
+        if (!data || cancelled) return;
+
+        if (data.summary) {
+          if (!allergyNotesEditedRef.current) {
+            const savedAllergies = String(data.summary.allergy_notes ?? "");
+            allergyNotesRef.current = savedAllergies;
+            setAllergyNotes(savedAllergies);
+            originalAllergyNotesRef.current = savedAllergies;
+          }
+          setAllergyNotesLoading(false);
+        }
 
         if (data.summary?.order_type && Array.isArray(salesTypeList)) {
           const matched = salesTypeList.find(
@@ -959,6 +1011,7 @@ const Orderlist = ({
           vatable: item.vatable || "Yes",
           itemInstruction: item.item_instruction || "",
           item_category: item.item_category || "",
+          group_selection: item.group_selection,
           isLoadedFromDB: true,
         }));
 
@@ -990,6 +1043,7 @@ const Orderlist = ({
       .catch((err) => {
         console.error("Transaction fetch error:", err);
       });
+    return () => { cancelled = true; };
   }, [apiHost, transactionId, tableselected, salesTypeList]);
 
   // The ordering menu sells whole products. Keep the original catalog for
@@ -1457,7 +1511,9 @@ const Orderlist = ({
   const canPrintOnly =
     originalLoadedItems.length > 0 &&
     additionalCartItems.length === 0 &&
-    !hasLoadedItemsChanged;
+    !hasLoadedItemsChanged &&
+    !allergyNotesLoading &&
+    !hasUnsavedOrderAllergies(allergyNotes, originalAllergyNotesRef.current);
 
   const syncCartState = useCallback((updater) => {
     setproductcart((prev) => ({
@@ -2250,6 +2306,19 @@ const Orderlist = ({
       const currentTransactionId =
         internalTransactionIdRef.current ?? transactionId;
       const txId = currentTransactionId || Date.now();
+      const normalizedAllergyNotes = allergyNotes.trim();
+      const allergyNotesChanged = allergyNotesEditedRef.current &&
+        normalizedAllergyNotes !== originalAllergyNotesRef.current;
+      if ((!currentTransactionId || allergyNotesChanged) && normalizedAllergyNotes.length > 1000) {
+        alert("Customer allergies must be 1,000 characters or fewer when edited.");
+        return { ok: false };
+      }
+      if (!currentTransactionId || allergyNotesChanged) {
+        formData.append("allergy_notes", normalizedAllergyNotes);
+        if (currentTransactionId && originalAllergyNotesRef.current !== null) {
+          formData.append("original_allergy_notes", originalAllergyNotesRef.current);
+        }
+      }
 
       const loggedUserId =
         localStorage.getItem("userId") ||
@@ -2338,6 +2407,15 @@ const Orderlist = ({
       // under the server's lock, never a later read that could include new QR items.
       originalOrderItemsRef.current = Array.isArray(result.original_cart_items)
         ? result.original_cart_items : null;
+      if (typeof result.allergy_notes === "string") {
+        allergyNotesRef.current = result.allergy_notes;
+        originalAllergyNotesRef.current = result.allergy_notes;
+        setAllergyNotes(result.allergy_notes);
+      } else if (!currentTransactionId || allergyNotesChanged) {
+        allergyNotesRef.current = normalizedAllergyNotes;
+        originalAllergyNotesRef.current = normalizedAllergyNotes;
+      }
+      allergyNotesEditedRef.current = false;
 
       return {
         ok: true,
@@ -2362,7 +2440,7 @@ const Orderlist = ({
       return;
     }
 
-    const items = cartSummaryItems;
+    const items = withOrderPrintLabels(cartSummaryItems);
     if (!items || items.length === 0) {
       alert("Cart is empty. Add items before printing QR codes.");
       return;
@@ -2383,6 +2461,8 @@ const Orderlist = ({
           originalName: item.name || item.code || "ITEM",
           code: item.code || "",
           price: Number(item.price || 0),
+          printCombinationName: item.printCombinationName,
+          printCombinationFlavors: item.printCombinationFlavors,
           qrValue: `ITEM:${item.code}|TABLE:${tableRef}|TX:${txRef}|NO:${globalItemIndex}`,
           qrCopyPerItem: qty,
           qrItemNumber: globalItemIndex,
@@ -2553,6 +2633,11 @@ const Orderlist = ({
     if (isConfirmingTransaction) return;
 
     if (additionalCartItems.length === 0) {
+      if (hasUnsavedOrderAllergies(allergyNotesRef.current, originalAllergyNotesRef.current)) {
+        setShowConfirmModal(false);
+        checkAllergiesBeforePrinting();
+        return;
+      }
       alert("No additional items to print.");
       return;
     }
@@ -2581,6 +2666,7 @@ const Orderlist = ({
 
   const handlePrintOnly = async () => {
     if (isPrintingOnly) return;
+    if (!checkAllergiesBeforePrinting()) return;
 
     if (!canPrintOnly) {
       alert(
@@ -3392,6 +3478,16 @@ const Orderlist = ({
     </div>
   ), [filteredProducts, enableItemPictures, apiHost, addToCart, isRetailPosMode]);
 
+  const cartAllergyField = (
+    <div className="border-t p-4" style={{ borderColor: "var(--app-border)" }}>
+      <OrderAllergyField
+        value={allergyNotes}
+        onChange={changeAllergyNotes}
+        disabled={allergyNotesLoading}
+      />
+    </div>
+  );
+
   // Retail POS: the scanned cart list renders in the roomy center column
   // (below the search bar) instead of the narrow right sidebar, so cashiers
   // have more space to review/adjust items while scanning.
@@ -3452,6 +3548,7 @@ const Orderlist = ({
             }
           />
         )}
+      {cartAllergyField}
     </>
   );
 
@@ -4009,6 +4106,7 @@ const Orderlist = ({
                 onPrintQR={handleKioskPrintQR}
                 onAppToPos={handleKioskAppToPos}
                 onPrintOrderSummary={handleKioskPrintOrderSummary}
+                cartFooter={cartAllergyField}
               />
             ) : (
               <aside
@@ -5527,6 +5625,7 @@ const Orderlist = ({
                     isDark={isDark}
                   />
                 )}
+              {cartAllergyField}
             </div>
 
             <div
@@ -5680,6 +5779,13 @@ const Orderlist = ({
                     </div>
                   ))}
                 </div>
+
+                {allergyNotes.trim() && (
+                  <div className="mt-5 rounded-xl border p-3 font-[Poppins-Regular]" style={{ borderColor: "var(--color-redaccent)", color: "var(--app-text)" }}>
+                    <p className="text-sm font-[Poppins-SemiBold]" style={{ color: "var(--color-redaccent)" }}>Customer allergies</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm">{allergyNotes}</p>
+                  </div>
+                )}
 
                 {/* TOTAL AREA */}
                 <div className="pt-6 mt-6 border-t-4 border-double border-slate-300/50">

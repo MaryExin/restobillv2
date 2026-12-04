@@ -123,6 +123,7 @@ try:
         check(status in [401, 503] and fixture('inspect')['tables'] == [], 'public host guess cannot initialize missing authorization storage')
         status, result = request('setup', token=tokens['authorized'])
         check(status == 200 and result.get('success') is True, 'authorized POS setup automatically creates missing QR storage')
+        check(fixture('inspect')['allergy_logs'] == 0, 'authorized setup also creates empty allergy storage')
         host_token = result['data']['host_token']
         ready = fixture('inspect')
         check(set(ready['tables']) == {'tbl_pos_qr_hosts', 'tbl_pos_qr_order_items', 'tbl_pos_qr_orders'}
@@ -154,12 +155,30 @@ try:
         check(status == 200 and submitted == repeated and fixture('inspect')['orders'] == 1, 'request retry does not duplicate the QR order')
         status, _ = request('setup', token=tokens['authorized'])
         check(status == 200 and fixture('inspect')['orders'] == 1, 'later table preparation preserves submitted orders')
+        status, blank_retry = request('submit', host_token=host_token, extra={**order, 'allergy_notes': ''})
+        check(status == 200 and blank_retry == submitted, 'pre-allergy payload retries match explicit blank allergy field')
+        allergy_order = {**order, 'request_id': '45ae85ad-e1ab-4a4a-808a-e4fd0e59a4d3', 'allergy_notes': 'Peanuts', 'customer_name': 'Fixture guest'}
+        status, allergy_receipt = request('submit', host_token=host_token, extra=allergy_order)
+        check(status == 200 and allergy_receipt['data']['allergy_notes'] == 'Peanuts'
+              and 'transaction_allergy_notes' not in allergy_receipt['data'], 'public submission returns only guest allergy declaration')
+        status, allergy_retry = request('submit', host_token=host_token, extra=allergy_order)
+        check(status == 200 and allergy_retry == allergy_receipt and fixture('inspect')['allergy_logs'] == 1,
+              'QR retries do not duplicate allergy log')
+        status, _ = request('submit', host_token=host_token, extra={**allergy_order, 'allergy_notes': 'Milk'})
+        check(status == 409 and fixture('inspect')['allergy_logs'] == 1, 'changed allergy with reused request ID is rejected')
+        status, allergy_status = request('status', host_token=host_token, extra={
+            'order_id': allergy_receipt['data']['order_id'], 'tracking_token': allergy_receipt['data']['tracking_token']})
+        check(status == 200 and allergy_status['data']['allergy_notes'] == 'Peanuts'
+              and 'transaction_allergy_notes' not in allergy_status['data'], 'public tracking never reveals transaction aggregate')
+        status, queue = request('pending', token=tokens['authorized'])
+        check(status == 200 and next(row for row in queue['data']['orders'] if row['order_id'] == allergy_order['request_id'])['allergy_notes'] == 'Peanuts',
+              'cashier queue includes submitted allergy notes')
         fixture('old-column')
         status, incompatible = request('submit', host_token=host_token,
             extra={**order, 'request_id': '45ae85ad-e1ab-4a4a-808a-e4fd0e59a4d2'})
         state = fixture('inspect')
         check(status == 503 and 'database update' in incompatible['message']
-              and 'continuation_order_id' not in state['columns'] and state['orders'] == 1,
+              and 'continuation_order_id' not in state['columns'] and state['orders'] == 2,
               'existing incompatible schema remains untouched with a clear migration-needed response')
         fixture('deny-create')
         status, denied = request('menu', host_token=host_token)

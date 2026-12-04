@@ -6,6 +6,11 @@ header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type");
 header("Content-Type: application/json");
 
+require_once __DIR__ . "/pos_auto_schema.php";
+require_once __DIR__ . "/../src/PosOrderAllergies.php";
+$productGroupsPath = dirname(__DIR__) . '/src/PosOrderProductGroups.php';
+if (is_file($productGroupsPath)) require_once $productGroupsPath;
+
 $config = require __DIR__ . "/config.php";
 
 $conn = new mysqli(
@@ -21,6 +26,7 @@ if ($conn->connect_error) {
     exit;
 }
 
+$conn->set_charset('utf8mb4');
 date_default_timezone_set('Asia/Manila');
 
 // Accept transaction_id from GET or POST
@@ -56,6 +62,9 @@ try {
         $conn->close();
         exit;
     }
+
+    posEnsureTables($conn, ['tbl_pos_order_allergy_logs']);
+    $allergyNotes = PosOrderAllergies::current($conn, (string)$header['Category_Code'], (string)$header['Unit_Code'], (string)$transaction_id);
 
     // 2) Read order details
     $sqlDetails = "SELECT T1.*, item_name
@@ -101,9 +110,14 @@ try {
 
     $stmt2->close();
 
+    if (class_exists('PosOrderProductGroups', false)) {
+        $order_details = (new PosOrderProductGroups($conn))->annotateLines($order_details);
+    }
+
     // 3) Create summary (pick only important header fields + totals)
     $summary = [
         "transaction_id" => (int)$header["transaction_id"],
+        "allergy_notes" => $allergyNotes,
         "order_type" => $header["order_type"] ?? "DINE IN",
         "customer_head_count" => isset($header["customer_head_count"]) && (int)$header["customer_head_count"] > 0
             ? (int)$header["customer_head_count"]
@@ -117,6 +131,7 @@ try {
     ]);
 
 } catch (Throwable $e) {
+    if ($e instanceof PosAutoSchemaException) http_response_code(503);
     echo json_encode([
         "status" => "error",
         "message" => $e->getMessage()

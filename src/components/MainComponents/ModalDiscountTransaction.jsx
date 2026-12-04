@@ -18,6 +18,7 @@ import {
 import ButtonComponent from "./Common/ButtonComponent";
 import { BuildPrintableDiscountReceiptHtml } from "../../utils/BuildPrintableDiscountReceiptHtml";
 import { printWithPdfFallback } from "../../utils/printWithPdfFallback";
+import { prepareOrderPrintItems } from "../../utils/prepareOrderPrintItems";
 import { getOrderItemDisplayName } from "../../utils/orderItemDisplayName";
 import useGetDefaultPrinter from "../../hooks/useGetDefaultPrinter";
 import useBusinessInfo from "../../hooks/useBusinessInfo";
@@ -2380,6 +2381,7 @@ const ModalDiscountTransaction = ({
         billing_no: finalBillingNo,
         invoice_no: finalInvoiceNo,
       };
+      const printItems = await prepareOrderPrintItems({ apiHost, transaction: discountTransactionPayload, items });
 
       const result = await printWithPdfFallback({
         attempt: () =>
@@ -2387,7 +2389,7 @@ const ModalDiscountTransaction = ({
             transaction: discountTransactionPayload,
             dateFrom,
             computed,
-            items,
+            items: printItems,
             businessInfo,
             printerName,
           }),
@@ -2396,7 +2398,7 @@ const ModalDiscountTransaction = ({
             transaction: discountTransactionPayload,
             dateFrom,
             computed,
-            items,
+            items: printItems,
             scale: 1,
             businessInfo,
           }),

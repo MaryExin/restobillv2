@@ -15,6 +15,7 @@ import useApiHost from "../../hooks/useApiHost";
 import ModalDiscountTransaction from "./ModalDiscountTransaction";
 import SplitBillModal from "./SplitBillModal";
 import UnsplitBillModal from "./UnsplitBillModal";
+import { prepareOrderPrintItems } from "../../utils/prepareOrderPrintItems";
 
 const ModalTrans_List = ({
   tableselected,
@@ -168,7 +169,8 @@ const ModalTrans_List = ({
         return;
       }
 
-      setdetailedproduct(details);
+      const printDetails = await prepareOrderPrintItems({ apiHost, transaction: item, items: details });
+      setdetailedproduct(printDetails);
       setSelectedTransaction(item);
     } catch (error) {
       console.error("Fetch error:", error);

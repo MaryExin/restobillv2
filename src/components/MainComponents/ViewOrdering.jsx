@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import useZustandLayoutMode from "../../context/useZustandLayoutMode";
 import Orderlist from "./Orderlist";
+import OrderAllergyField from "./Common/OrderAllergyField";
 import QrOrdersButton from "../QrOrdering/QrOrdersButton";
 import TutorialTip from "../common/TutorialTip";
 import {
@@ -190,6 +191,8 @@ const ViewOrdering = () => {
   const [pendingOrderTable, setPendingOrderTable] = useState("");
   const [headCountInput, setHeadCountInput] = useState("1");
   const [pendingHeadCount, setPendingHeadCount] = useState(1);
+  const [allergyNotesInput, setAllergyNotesInput] = useState("");
+  const [pendingAllergyNotes, setPendingAllergyNotes] = useState("");
   const [tableMode, setTableMode] = useState("fixed");
   const [fixedSearch, setFixedSearch] = useState("");
   const [mergeSearch, setMergeSearch] = useState("");
@@ -1525,6 +1528,7 @@ const ViewOrdering = () => {
   const promptHeadCount = (tableValue) => {
     setPendingOrderTable(tableValue);
     setHeadCountInput("1");
+    setAllergyNotesInput("");
     setShowHeadCountModal(true);
   };
 
@@ -1532,6 +1536,7 @@ const ViewOrdering = () => {
     setShowHeadCountModal(false);
     setPendingOrderTable("");
     setHeadCountInput("1");
+    setAllergyNotesInput("");
   };
 
   const handleConfirmHeadCount = () => {
@@ -1539,10 +1544,12 @@ const ViewOrdering = () => {
     const finalCount = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 
     setPendingHeadCount(finalCount);
+    setPendingAllergyNotes(allergyNotesInput.trim());
     openOrderList(pendingOrderTable, "");
     setShowHeadCountModal(false);
     setPendingOrderTable("");
     setHeadCountInput("1");
+    setAllergyNotesInput("");
   };
 
   const getTableMergeValue = (table) =>
@@ -2264,6 +2271,7 @@ const ViewOrdering = () => {
             transactionId={transactionId}
             onOrderSaved={handleOrderSaved}
             initialHeadCount={pendingHeadCount}
+            initialAllergyNotes={transactionId ? "" : pendingAllergyNotes}
           />
         )}
       </>
@@ -2275,7 +2283,7 @@ const ViewOrdering = () => {
             style={{ backgroundColor: "rgba(0,0,0,0.55)" }}
           >
             <div
-              className="ui-scale-in w-full max-w-sm rounded-[2rem] p-6 shadow-2xl border"
+              className="ui-scale-in max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-[2rem] p-6 shadow-2xl border"
               style={{
                 backgroundColor: surface,
                 borderColor: border,
@@ -2313,6 +2321,10 @@ const ViewOrdering = () => {
                   color: text,
                 }}
               />
+
+              <div className="mt-4">
+                <OrderAllergyField value={allergyNotesInput} onChange={setAllergyNotesInput} />
+              </div>
 
               <div className="flex gap-3 pt-6">
                 <button

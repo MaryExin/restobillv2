@@ -1,5 +1,5 @@
 import React, { forwardRef } from "react";
-import { getOrderItemDisplayName } from "../../utils/orderItemDisplayName";
+import { getOrderPrintRows } from "../../utils/orderPrintRows";
 
 const rowStyle = { display: "flex", justifyContent: "space-between", margin: "1px 0" };
 const labelStyle = { fontWeight: 600 };
@@ -33,15 +33,18 @@ const Receipt = forwardRef(({ transaction, detailedproduct, businessInfo = {} },
       refTag: transaction?.table_number || "N/A",
       cashier: transaction?.cashier || "N/A",
     },
-    items: items.map((item) => {
-      const price = parseFloat(item?.selling_price) || 0;
-      const quantity = parseFloat(item?.sales_quantity) || 0;
-      const lineTotal = price * quantity;
-
+    items: getOrderPrintRows(items, {
+      quantity: (item) => parseFloat(item?.sales_quantity) || 0,
+      unitPrice: (item) => parseFloat(item?.selling_price) || 0,
+      lineAmount: (item) => (parseFloat(item?.selling_price) || 0) * (parseFloat(item?.sales_quantity) || 0),
+    }).map((row) => {
       return {
-        name: item?.item_name,
-        qty: `${item?.sales_quantity} ${item?.unit_of_measure || ""}`.trim(),
-        amt: lineTotal,
+        name: row.name,
+        flavors: row.flavors,
+        combined: row.combined,
+        quantity: row.quantity,
+        qty: `${row.quantity} ${row.source?.unit_of_measure || ""}`.trim(),
+        amt: row.amount,
       };
     }),
     totals: {
@@ -128,9 +131,12 @@ const Receipt = forwardRef(({ transaction, detailedproduct, businessInfo = {} },
         <tbody>
           {receiptData.items.map((item, index) => (
             <tr key={index}>
-              <td style={{ textAlign: "left" }}>{getOrderItemDisplayName(item.name)}</td>
-              <td style={{ textAlign: "center" }}>{item.qty}</td>
-              <td style={{ textAlign: "right" }}>{Number(item.amt).toFixed(2)}</td>
+              <td colSpan={item.combined ? 2 : undefined} style={{ textAlign: "left", verticalAlign: "top" }}>
+                <div>{item.combined && <span style={{ display: "inline-block", minWidth: `${Math.max(3, String(item.quantity).length + 2)}ch` }}>{item.quantity}</span>}{item.name}</div>
+                {item.flavors && <div style={{ paddingLeft: `${Math.max(3, String(item.quantity).length + 2)}ch`, overflowWrap: "anywhere" }}>{item.flavors}</div>}
+              </td>
+              {!item.combined && <td style={{ textAlign: "center", verticalAlign: "top" }}>{item.qty}</td>}
+              <td style={{ textAlign: "right", verticalAlign: "top" }}>{Number(item.amt).toFixed(2)}</td>
             </tr>
           ))}
         </tbody>

@@ -127,19 +127,52 @@ A router DHCP reservation for the POS computer keeps printed QR codes valid. If 
 
 Open the terminal's normal shift and use an account with permission to create transactions. **QR Orders** refreshes the pending queue automatically.
 
-- **Accept into POS** creates an unpaid transaction using the existing POS numbering, transaction details and open-shift business date.
-- **Accept & print** saves first, then uses the existing category-based kitchen printer configuration. A print failure leaves the accepted order saved; retry printing without accepting it again. If supported printing fails, the existing PDF fallback is offered. Check any partially printed tickets before retrying.
+- **Accept into POS** opens a confirmation modal with **Save**, **Save & Print** and **Cancel**. Opening or canceling the modal leaves the order pending.
+- **Save** creates the unpaid POS transaction without printing. **Save & Print** saves it first, then prints its order/kitchen slip through the existing category-based printer configuration. Both use the existing POS numbering, transaction details and open-shift business date. A print failure retains the saved print job with **Retry Print Receipt** and **Done**, so retrying never accepts the order again. If supported printing fails, the existing PDF fallback is offered. Check any partially printed tickets before retrying.
 - **Reject** records the optional reason and updates the customer's status page.
 
 Continue through the normal billing and payment screens. Tables with an active unpaid transaction are unavailable to new QR guests. A guest who already has an accepted order can use **Add more** on the same phone to continue that table's visit. The server verifies the previous order's private tracking token before allowing this continuation.
 
 Accepting an additional batch appends only its new items to the same unpaid transaction. Existing item rows, table, headcount and transaction identity are retained. If payment completed before acceptance, a free table starts a new transaction; a table now occupied by another visit cannot be claimed using an old receipt. Pending QR requests do not reserve a table, and availability is checked again when the cashier accepts.
 
-If the transaction was already billed, accepting another batch requires the normal **Billing** step again before payment, so discounts and service charges are recalculated together. The cashier sees this reminder. A POS order screen opened before the new batch arrived must reload before saving changes, preventing its older cart from removing the QR additions. **Accept & print** labels an appended batch as an additional order and prints only its new items.
+If the transaction was already billed, accepting another batch requires the normal **Billing** step again before payment, so discounts and service charges are recalculated together. The cashier sees this reminder. A POS order screen opened before the new batch arrived must reload before saving changes, preventing its older cart from removing the QR additions. **Save & Print** labels an appended batch as an additional order and prints only its new items.
 
 Prices come from the local active catalog and sales-type pricing. The server validates the table, quantity and price again; the phone cannot set authoritative prices. If an item is removed or its price changes before acceptance, the cashier must reject that order and ask for a fresh submission.
 
-Guest order notes and individual item instructions are retained. Menu/cart amounts and any submitted service-charge amount are estimates; discounts, service charges and the final amount due are resolved by the normal POS billing/payment flow. An accepted QR status means the order entered the POS, not that payment has been collected.
+QR checkout has food allergies and individual dish instructions; the general kitchen-notes field and its guest-history display have been removed. New submissions ignore unsent kitchen notes from older browser drafts. Previously submitted orders and uncertain retries retain their original payload for compatibility. Menu/cart amounts and any submitted service-charge amount are estimates; discounts, service charges and the final amount due are resolved by the normal POS billing/payment flow. An accepted QR status means the order entered the POS, not that payment has been collected.
+
+## Customer food allergies
+
+The QR review screen and the POS **New Order** form have an optional **Food
+allergies** field. Each declaration accepts up to 1,000 characters. These are
+order-level notes; they do not create a customer profile. Leaving the field blank
+records no declaration and is not a confirmation that a guest has no allergies.
+
+QR declarations are displayed in the cashier inbox and retained in the guest's
+order history. Accepting an order links its declaration to the POS transaction.
+Additional QR batches keep the transaction's earlier allergies and add new
+declarations. Staff can review or edit the current notes below the items at the
+bottom of the POS order cart, including the mobile and kiosk cart layouts;
+past declarations and edits remain in `tbl_pos_order_allergy_logs`. Kitchen
+tickets, reprints and their PDF fallbacks include an `ALLERGY ALERT` when current
+notes are present. Individual dish instructions remain separate from allergies.
+Customer billing, payment and duplicate payment receipts do not include these
+allergy notes, including their PDF versions.
+
+The backend automatically creates this log table when missing, using the existing
+approved-table setup before the order transaction starts. Existing rows are
+preserved. Deploy the updated backend including `src/pos-schema/`; its database
+account needs CREATE permission for first use. A manual copy of the create-only
+SQL is available in `database/2026-12-03_pos_order_allergy_logs.sql`.
+
+The shared request/response field is `allergy_notes`. Older clients that omit it
+keep the current notes when editing an order. An explicit changed value (including
+an empty value to clear the current notes) creates a history entry. The POS sends
+`original_allergy_notes` when changing it so a concurrent declaration cannot be
+silently overwritten. QR request retries reuse their original payload and do not
+create duplicate declarations. Staff acceptance responses also include
+`transaction_allergy_notes` so additional kitchen tickets retain the full current
+transaction context.
 
 ## Troubleshooting and verification
 
@@ -191,7 +224,7 @@ The host implementation was based on inspected `electron/main.cjs`, `electron/pr
 | `src/utils/printQrOrder.js`, `src/utils/__tests__/printQrOrder.test.mjs` | Mapping QR items to existing printers and safe PDF fallback. |
 | `src/utils/qrOrderDraft.js`, related draft tests, `src/hooks/useApiHost.jsx` | Recoverable customer drafts and guest-page isolation. |
 
-The integration maps guest `quantity` to POS `sales_quantity`, guest `notes` to transaction `special_instructions`, and stored `item_instruction` to the printer's `itemInstruction`. Category/unit scope is supplied by the configured POS host. Customer request identifiers prevent duplicate orders on retry; repeated acceptance returns the saved transaction without appending again. Optional `continuation_order_id` and `continuation_tracking_token` identify a previous accepted QR order; the phone cannot select a POS transaction ID. Normal POS replacement saves send an immutable `original_cart_items` snapshot to detect changes since the cashier opened the order.
+The integration maps guest `quantity` to POS `sales_quantity` and stored `item_instruction` to the printer's `itemInstruction`. Legacy guest `notes` still map to transaction `special_instructions`, but new guest submissions send an empty `notes` value. Category/unit scope is supplied by the configured POS host. Customer request identifiers prevent duplicate orders on retry; repeated acceptance returns the saved transaction without appending again. Optional `continuation_order_id` and `continuation_tracking_token` identify a previous accepted QR order; the phone cannot select a POS transaction ID. Normal POS replacement saves send an immutable `original_cart_items` snapshot to detect changes since the cashier opened the order.
 
 Backend inspection also covered the CSVs for products, pricing details, sales-type pricing, sales types, business units, POS tables, transactions/details, shifts, settings, counters and audit logs; the corresponding PHP order, pricing, auth, table and shift endpoints; and the installed MySQL table definitions. `database/schema.sql` and `database/README.md` are absent, and the product CSV contains pre-existing merge markers. Existing queries and live definitions were used to resolve the schema ambiguities. The installed audit log has a legacy integer `Unit_Code` column while branch identifiers are strings; that existing schema was left unchanged. Deployments using strict SQL mode must reconcile their legacy POS schema with the normal order writer before using either order path.
 

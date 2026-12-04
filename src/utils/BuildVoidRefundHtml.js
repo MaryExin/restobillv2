@@ -1,4 +1,4 @@
-import { getOrderItemDisplayName } from "./orderItemDisplayName.js";
+import { getOrderPrintRows } from "./orderPrintRows.js";
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -72,23 +72,32 @@ export const buildVoidRefundHtml = ({
     [`${actionLabel} Time:`, voidRefundInfo?.actionTime || "-"],
   ];
 
-  const itemRows = safeItems
-    .map((item) => {
+  const itemRows = getOrderPrintRows(safeItems, {
+    quantity: (item) => Number(item?.sales_quantity || 0),
+    unitPrice: (item) => Number(item?.selling_price || 0),
+    lineAmount: (item) => Number(item?.subtotal || 0)
+      || Number(item?.sales_quantity || 0) * Number(item?.selling_price || 0),
+  })
+    .map((displayRow) => {
+      const item = displayRow.source;
       const isDiscountable = yesNoToBool(item?.isDiscountable);
-      const name = `${getOrderItemDisplayName(item?.item_name || item?.product_id || "-").toUpperCase()}${
+      const name = `${displayRow.name.toUpperCase()}${
         isDiscountable ? " (D)" : ""
       }`;
-      const qty = Number(item?.sales_quantity || 0);
-      const lineTotal =
-        Number(item?.subtotal || 0) ||
-        Number(item?.sales_quantity || 0) * Number(item?.selling_price || 0);
+      const qty = displayRow.quantity;
+      const lineTotal = displayRow.amount;
       const subtotal = `${peso(lineTotal)}${item?.vatable === "Yes" ? "V" : ""}`;
+      const indent = Math.max(3, String(qty).length + 2);
+      const label = displayRow.combined
+        ? `<div><span style="display:inline-block;min-width:${indent}ch">${escapeHtml(qty)}</span>${escapeHtml(name)}</div>`
+          + `<div style="padding-left:${indent}ch;overflow-wrap:anywhere">${escapeHtml(displayRow.flavors)}</div>`
+        : escapeHtml(name);
 
       return `
         <tr>
-          <td class="name">${escapeHtml(name)}</td>
-          <td class="qty">${qty}</td>
-          <td class="amt">${subtotal}</td>
+          <td${displayRow.combined ? ' colspan="2"' : ' class="name"'} style="vertical-align:top">${label}</td>
+          ${displayRow.combined ? "" : `<td class="qty">${qty}</td>`}
+          <td class="amt"${displayRow.combined ? ' style="vertical-align:top"' : ""}>${subtotal}</td>
         </tr>
       `;
     })

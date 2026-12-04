@@ -19,10 +19,19 @@ select the correct database and run the matching CREATE-only file:
 - [Primary POS tables](2026-11-16_auto_create_primary.sql): select your existing/custom primary database.
 - [Report tables](2026-11-16_auto_create_report.sql): select `reports_database`.
 
-Both files preserve existing tables and rows. They contain 87 approved
-definitions each, no `USE`, `CREATE DATABASE`, `INSERT`, `DROP`, or `ALTER`
+Both files preserve existing tables and rows. They contain 88 approved primary
+definitions and 87 report definitions, no `USE`, `CREATE DATABASE`, `INSERT`, `DROP`, or `ALTER`
 statements. New tables use `utf8mb4_general_ci`; new InnoDB tables use dynamic
 row formatting so wider UTF-8 fields fit. No frontend payload names changed.
+
+Order allergy declarations use the additional primary-only
+`tbl_pos_order_allergy_logs` table. QR setup/intake, normal POS order saving and
+editing, and existing-order reads prepare it automatically before accessing it.
+Its create-only SQL is also available in
+[the allergy log migration](2026-12-03_pos_order_allergy_logs.sql). Existing table
+contents are preserved. Each declaration or change is linked to its branch and
+QR order or POS transaction; empty input is optional, and explicit POS clears
+retain the prior history. The optional API field is `allergy_notes`.
 
 ## Verified sources and explicit design choices
 

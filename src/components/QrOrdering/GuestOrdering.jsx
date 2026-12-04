@@ -188,7 +188,7 @@ function GuestSession({ table }) {
       if (!receipt?.order_id || !receipt?.tracking_token) throw new Error("We could not confirm the order. Retry below to check the same order.");
       setDraft((current) => ({
         ...current,
-        history: [...current.history, { receipt, items: current.items, notes: attempt.notes, table_number: attempt.table_number, customer_head_count: attempt.customer_head_count, order_type: attempt.order_type }],
+        history: [...current.history, { receipt, items: current.items, notes: attempt.notes, allergy_notes: attempt.allergy_notes || "", table_number: attempt.table_number, customer_head_count: attempt.customer_head_count, order_type: attempt.order_type }],
         items: [], attempt: null, notes: "", stage: "orders",
       }));
     } catch (error) {
@@ -263,7 +263,7 @@ function GuestSession({ table }) {
             </div>
             <fieldset disabled={frozen} className="mt-6 space-y-4">
               <label className="block text-xs font-[Poppins-Medium]">Your name <span className="font-[Poppins-Regular] text-[var(--app-muted-text)]">(optional)</span><input type="text" autoComplete="given-name" maxLength={100} value={draft.customer_name} onChange={(event) => updateDraft({ customer_name: event.target.value })} className={fieldClass} placeholder="Name" /></label>
-              <label className="block text-xs font-[Poppins-Medium]">Notes for the kitchen <span className="font-[Poppins-Regular] text-[var(--app-muted-text)]">(optional)</span><textarea maxLength={1000} rows={3} value={draft.notes} onChange={(event) => updateDraft({ notes: event.target.value })} placeholder="Anything our team should know?" className={`${fieldClass} resize-y`} /></label>
+              <label className="block text-xs font-[Poppins-Medium]">Food allergies <span className="font-[Poppins-Regular] text-[var(--app-muted-text)]">(optional)</span><textarea maxLength={1000} rows={3} value={draft.allergy_notes} onChange={(event) => updateDraft({ allergy_notes: event.target.value })} placeholder="e.g. Peanut allergy — guest in seat 2" className={`${fieldClass} resize-y`} /><span className="mt-2 block font-[Poppins-Regular] leading-5 text-[var(--app-muted-text)]">List any food allergies for guests in this order. These details are kept when you add more orders during this visit.</span></label>
             </fieldset>
             <div className="my-6 space-y-3 rounded-2xl bg-[var(--color-darkerPrimary)] p-4 text-sm">
               <div className="flex justify-between gap-4"><span>Subtotal</span><span>{missingProducts ? "—" : money(totals.subtotal)}</span></div>
@@ -287,7 +287,7 @@ function GuestSession({ table }) {
             <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="font-[Poppins-SemiBold]">Order {index + 1}</h3><p className="mt-1 text-[10px] uppercase tracking-widest text-[var(--app-muted-text)]">{String(order.receipt.order_id).slice(0, 8)}</p></div><span className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs ${order.receipt.status === "rejected" ? "border-[var(--color-redaccent)] text-[var(--color-redaccent)]" : "border-[var(--app-border-strong)] text-[var(--color-brandPrimary)]"}`}>{order.receipt.status === "accepted" ? <FaCheckCircle aria-hidden="true" /> : <FaClock aria-hidden="true" />}{order.receipt.status === "accepted" ? order.receipt.transaction_state === "paid" ? "Paid" : order.receipt.transaction_state === "closed" ? "Bill closed" : "Accepted" : order.receipt.status === "rejected" ? "Not accepted" : "Awaiting staff"}</span></div>
             <ul className="space-y-3">{order.items.map((item) => <li key={item.product_id}><div className="flex justify-between gap-4 text-sm"><p><span className="mr-3 font-[Poppins-SemiBold]">{item.quantity}×</span>{item.item_name}</p>{Number.isFinite(item.selling_price) && <span className="shrink-0">{money(item.selling_price * item.quantity)}</span>}</div>{item.item_instruction && <p className="ml-7 mt-1 text-xs text-[var(--app-muted-text)]">{item.item_instruction}</p>}</li>)}</ul>
             <p className="mt-3 text-[10px] text-[var(--app-muted-text)]">Item prices are estimates from the menu when you ordered.</p>
-            {order.notes && <p className="mt-4 text-xs leading-6 text-[var(--app-muted-text)]">Kitchen notes: {order.notes}</p>}
+            {(order.receipt.allergy_notes ?? order.allergy_notes) && <div className="mt-4 rounded-xl border border-[var(--color-redaccent)] p-3 text-sm"><p className="font-[Poppins-SemiBold] text-[var(--color-redaccent)]">Food allergies</p><p className="mt-1 whitespace-pre-wrap break-words">{order.receipt.allergy_notes ?? order.allergy_notes}</p></div>}
             {order.receipt.status === "rejected" && <p className="mt-4 text-sm text-[var(--color-redaccent)]">{order.receipt.rejection_reason || "Please speak with our staff about this order."}</p>}
             <div className="mt-5 flex justify-between gap-4 border-t border-[var(--app-border)] pt-4 text-sm font-[Poppins-SemiBold]"><span>Order estimate</span><span>{money(order.receipt.total_amount)}</span></div>
             {Number(order.receipt.service_charge_amount) > 0 && <p className="mt-2 text-right text-xs text-[var(--app-muted-text)]">Includes {money(order.receipt.service_charge_amount)} service charge</p>}

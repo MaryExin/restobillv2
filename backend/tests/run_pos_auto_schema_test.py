@@ -36,6 +36,7 @@ try:
             except OSError: time.sleep(.1)
         else: raise RuntimeError('Private MariaDB did not listen')
         run([runtime/'bin/php','-n',repo/'backend/tests/pos_auto_schema_test.php','--fixture',base,'--port',port],timeout=90)
+        run([runtime/'bin/php','-n',repo/'backend/tests/pos_order_allergies_mysql_test.php','--fixture',base,'--port',port],timeout=90)
 finally:
     if server and server.poll() is None:
         server.terminate()

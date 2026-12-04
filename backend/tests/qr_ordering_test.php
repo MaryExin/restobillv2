@@ -26,6 +26,13 @@ $base = ['request_id' => '4b01eab8-edda-449c-b2c5-514c63b4ca55', 'order_type' =>
 $valid = QrOrderGateway::normalizeSubmission($base + ['selling_price' => 0.01, 'customer_head_count' => 3]);
 qrCheck($valid['customer_head_count'] === 3 && !isset($valid['selling_price']), 'Ignore client prices.');
 qrCheck($valid['items'][0]['item_instruction'] === 'No ice', 'Preserve instructions.');
+qrCheck(QrOrderGateway::normalizeSubmission($base)['allergy_notes'] === '', 'Missing allergies remain optional.');
+qrCheck(QrOrderGateway::normalizeSubmission($base + ['allergy_notes' => null])['allergy_notes'] === '', 'Null allergy field is empty.');
+qrCheck(QrOrderGateway::normalizeSubmission($base + ['allergy_notes' => '  Peanuts  '])['allergy_notes'] === 'Peanuts', 'Allergy declarations are trimmed.');
+qrCheck(QrOrderGateway::normalizeSubmission($base + ['allergy_notes' => str_repeat('é', 1000)])['allergy_notes'] === str_repeat('é', 1000), 'Allergy limit counts Unicode characters.');
+qrReject($base + ['allergy_notes' => []], 'allergy type');
+qrReject($base + ['allergy_notes' => true], 'allergy boolean');
+qrReject($base + ['allergy_notes' => str_repeat('x', 1001)], 'allergy length');
 $takeout = $base;
 $takeout['order_type'] = 'take out';
 $takeout['table_number'] = 'untrusted table';

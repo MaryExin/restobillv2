@@ -1,5 +1,6 @@
 import { BuildOrderReceiptHtml } from "./BuildOrderlistPrintHtml.jsx";
 import { printWithPdfFallback } from "./printWithPdfFallback.js";
+import { buildOrderPrintInstructions } from "./orderAllergyNotes.js";
 
 // QR notes come from a guest phone. Keep their text, but never send printer
 // control bytes (ESC/GS/cut commands) to the physical device.
@@ -26,13 +27,13 @@ export function buildQrOrderPrintPayload({ order, transactionId, printMode = "ne
   });
   const total = Number(order.total_amount);
   if (order.total_amount == null || !Number.isFinite(total) || total < 0) throw new Error("This QR order has an invalid total. Refresh before printing.");
-  const instructions = [
+  const instructions = buildOrderPrintInstructions([
     `QR order: ${printerText(order.order_id)}`,
     `Transaction: ${transaction}`,
     [printerText(order.order_type), `Guests: ${Number(order.customer_head_count) || 1}`].filter(Boolean).join(" - "),
     order.customer_name ? `Customer: ${printerText(order.customer_name)}` : "",
     printerText(order.notes),
-  ].filter(Boolean).join("\n");
+  ].filter(Boolean).join("\n"), order.transaction_allergy_notes ?? order.allergy_notes);
   return { table: printerText(order.table_number), transactionId: transaction, printMode, items, total, instructions };
 }
 

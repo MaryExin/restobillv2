@@ -22,6 +22,7 @@ import useBusinessInfo from "../../hooks/useBusinessInfo";
 import { resolveDiscountLineAmount } from "../../utils/discountLineMath";
 import { posAuthenticatedFetch } from "../../utils/posAuthenticatedFetch";
 import { getOrderItemDisplayName } from "../../utils/orderItemDisplayName";
+import { prepareOrderPrintItems } from "../../utils/prepareOrderPrintItems";
 
 // Read fresh from localStorage on every call so a mid-shift user switch
 // (SwitchUser) is reflected immediately, instead of a stale value captured
@@ -3357,9 +3358,15 @@ export default function TransactionPaymentModal({
         throw new Error("Electron print API is not available.");
       }
 
-      const paymentReceiptPayload = {
-        transaction: snapshot.transaction || transaction,
+      const printTransaction = snapshot.transaction || transaction;
+      const printItems = await prepareOrderPrintItems({
+        apiHost,
+        transaction: printTransaction,
         items: snapshot.items || items,
+      });
+      const paymentReceiptPayload = {
+        transaction: printTransaction,
+        items: printItems,
         computed: snapshot.computed || computed,
         payments: snapshot.payments || payments,
         otherCharges: snapshot.otherCharges || otherCharges,

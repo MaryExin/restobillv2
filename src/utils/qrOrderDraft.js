@@ -99,7 +99,9 @@ export function prepareQrSubmission(draft, existingAttempt, createId = createQrR
     table_number: draft.order_type === "DINE IN" ? draft.table_number : "",
     customer_name: draft.customer_name.trim(),
     customer_head_count: Number(draft.customer_head_count),
-    notes: draft.notes.trim(),
+    // The general kitchen-notes field was removed. Ignore old unsent draft notes.
+    notes: "",
+    allergy_notes: String(draft.allergy_notes ?? "").trim(),
     ...getQrContinuationProof(draft),
     items: draft.items.map(({ product_id, quantity, item_instruction }) => ({
       product_id,
@@ -110,7 +112,7 @@ export function prepareQrSubmission(draft, existingAttempt, createId = createQrR
 }
 
 export function readQrDraft(storage, key, table = "") {
-  const empty = { order_type: "DINE IN", table_number: table, customer_name: "", customer_head_count: 1, notes: "", items: [], attempt: null, history: [], stage: "welcome" };
+  const empty = { order_type: "DINE IN", table_number: table, customer_name: "", customer_head_count: 1, notes: "", allergy_notes: "", items: [], attempt: null, history: [], stage: "welcome" };
   try {
     const saved = JSON.parse(storage.getItem(key));
     if (!saved || !Array.isArray(saved.items)) return empty;
@@ -118,6 +120,8 @@ export function readQrDraft(storage, key, table = "") {
     return {
       ...empty,
       ...saved,
+      notes: "",
+      allergy_notes: typeof saved.allergy_notes === "string" ? saved.allergy_notes : "",
       history,
       stage: saved.attempt ? "review" : ["welcome", "menu", "review", "orders"].includes(saved.stage) ? saved.stage : "welcome",
       items: saved.items.filter((item) => typeof item?.product_id === "string" && Number.isInteger(item.quantity) && item.quantity > 0 && item.quantity <= 99),

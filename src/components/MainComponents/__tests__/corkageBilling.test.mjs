@@ -138,6 +138,7 @@ function harness(api = mockApi()) {
     "../../utils/orderItemDisplayName": orderItemDisplayName,
     "../../utils/BuildPrintableDiscountReceiptHtml": { BuildPrintableDiscountReceiptHtml: () => "<html>Receipt</html>" },
     "../../utils/printWithPdfFallback": { printWithPdfFallback: ({ attempt }) => attempt() },
+    "../../utils/prepareOrderPrintItems": { prepareOrderPrintItems: async ({ items }) => items },
   };
   const context = {
     exports: {}, console: { log() {}, warn() {}, error() {} },

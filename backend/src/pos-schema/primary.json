@@ -11,7 +11,8 @@
     "database/2026-07-23_tbl_pos_user_permissions.sql": "1412fe0538525aac2fc62b6f8a8ace2d27375aa507d51003bf8aab14a0970a69",
     "database/2026-11-13_grumpy_primary_schema.sql": "c4c1d0417b8046ae9f0d7f49ec4dc140d8b9d7c4e6f1456a86ca9a676f0ab525",
     "database/2026-11-16_pos_optional_api_tables.sql": "5c69ca0b110e0df56125dc1ab3b84bf2451a37caf39906b2bed2d3fe30fa4eab",
-    "database/2026-11-16_pos_table_layout.sql": "c3f2b2800aff5dadaeb4996c389c90f7b9634f66260ff1e0866ad98f382601fb"
+    "database/2026-11-16_pos_table_layout.sql": "c3f2b2800aff5dadaeb4996c389c90f7b9634f66260ff1e0866ad98f382601fb",
+    "database/2026-12-03_pos_order_allergy_logs.sql": "1308639872d6d14a38596936bd7d09effec6c5957c2430835328a8c65c09bd30"
   },
   "tables": {
     "lkp_discount_type": {
@@ -438,6 +439,11 @@
       "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_table_layout` (\n    `ID` INT NOT NULL AUTO_INCREMENT,\n    `category_code` VARCHAR(100) NOT NULL,\n    `unit_code` VARCHAR(100) NOT NULL,\n    `layout_key` VARCHAR(100) NOT NULL DEFAULT 'ordering',\n    `positions_json` LONGTEXT NULL,\n    `groups_json` LONGTEXT NULL,\n    `date_recorded` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    `date_updated` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n    PRIMARY KEY (`ID`),\n    UNIQUE KEY `uq_pos_table_layout_scope` (`category_code`, `unit_code`, `layout_key`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
       "depends": [],
       "source": "database/2026-11-16_pos_table_layout.sql"
+    },
+    "tbl_pos_order_allergy_logs": {
+      "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_order_allergy_logs` (\n    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n    category_code VARCHAR(255) NOT NULL,\n    unit_code VARCHAR(255) NOT NULL,\n    transaction_id BIGINT UNSIGNED NULL,\n    qr_order_id CHAR(36) NULL,\n    source ENUM('QR','POS') NOT NULL,\n    event_type ENUM('submission','current') NOT NULL,\n    customer_name VARCHAR(120) NULL,\n    allergy_notes MEDIUMTEXT NULL,\n    recorded_by VARCHAR(100) NULL,\n    created_at DATETIME NOT NULL,\n    PRIMARY KEY (id),\n    UNIQUE KEY uq_allergy_qr_event (qr_order_id,event_type),\n    KEY ix_allergy_transaction (category_code,unit_code,transaction_id,event_type,id)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",
+      "depends": [],
+      "source": "database/2026-12-03_pos_order_allergy_logs.sql"
     },
     "tbl_pos_printers": {
       "sql": "CREATE TABLE IF NOT EXISTS `tbl_pos_printers` (\n  `seq` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n  `printer_name` VARCHAR(255) NOT NULL,\n  `printer_type` VARCHAR(100) NOT NULL,\n  `doc_type` VARCHAR(100) NOT NULL,\n  `sequence_order` INT NOT NULL DEFAULT 1,\n  `category_code` VARCHAR(100) NULL,\n  `unit_code` VARCHAR(100) NULL,\n  `terminal_number` VARCHAR(30) NULL,\n  `usertracker` VARCHAR(100) NULL,\n  `deletestatus` VARCHAR(20) NOT NULL DEFAULT 'Active',\n  PRIMARY KEY (`seq`),\n  KEY `idx_pos_printers_active_order` (`deletestatus`, `sequence_order`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;",

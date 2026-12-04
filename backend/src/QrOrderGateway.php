@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/PosOrderAudit.php';
+require_once __DIR__ . '/PosOrderAllergies.php';
 
 final class QrOrderConflict extends RuntimeException
 {
@@ -87,6 +88,7 @@ final class QrOrderGateway
             'customer_name' => self::text($data['customer_name'] ?? '', 120, 'customer_name'),
             'customer_head_count' => $headCount,
             'notes' => self::text($data['notes'] ?? '', 1000, 'notes'),
+            'allergy_notes' => PosOrderAllergies::normalize($data['allergy_notes'] ?? null),
             'items' => $normalizedItems,
             'continuation_order_id' => empty($data['continuation_order_id']) ? null : self::uuid($data['continuation_order_id']),
             'continuation_tracking_token' => self::text($data['continuation_tracking_token'] ?? '', 64, 'continuation_tracking_token'),
@@ -352,11 +354,16 @@ final class QrOrderGateway
             'total_amount' => round($subtotal + $charge, 2)];
     }
 
-    private function receipt(array $row, bool $includeToken = false): array
+    private function receipt(array $row, bool $includeToken = false, bool $includeTransactionAllergies = false): array
     {
         $result = [];
         foreach (['order_id', 'status', 'transaction_id', 'order_slip_no', 'rejection_reason', 'created_at', 'processed_at'] as $key) {
             $result[$key] = $row[$key] ?? null;
+        }
+        $result['allergy_notes'] = PosOrderAllergies::qr($this->pdo, $row['category_code'], $row['unit_code'], $row['order_id']);
+        if ($includeTransactionAllergies) {
+            $result['transaction_allergy_notes'] = !empty($row['transaction_id'])
+                ? PosOrderAllergies::current($this->pdo, $row['category_code'], $row['unit_code'], (string)$row['transaction_id']) : '';
         }
         $result['total_amount'] = (float)$row['total_amount'];
         $result['subtotal_amount'] = (float)$row['subtotal_amount'];
@@ -382,6 +389,8 @@ final class QrOrderGateway
     {
         $data = self::normalizeSubmission($input);
         $hashData = $data;
+        // Preserve existing request hashes when the new optional field is blank.
+        if ($data['allergy_notes'] === '') unset($hashData['allergy_notes']);
         if (!$data['continuation_order_id'] && $data['continuation_tracking_token'] === '') {
             // Keep pre-continuation request hashes valid during deployment/retries.
             unset($hashData['continuation_order_id'], $hashData['continuation_tracking_token']);
@@ -424,8 +433,9 @@ final class QrOrderGateway
                     $item['quantity'], $product['unit_cost'], $product['selling_price'], $product['vatable'] ?? 'Yes',
                     $product['isDiscountable'] ?? '', $item['item_instruction'] ?: null]);
             }
+            PosOrderAllergies::submitQr($this->pdo, $category, $unit, $orderId, $data['allergy_notes'], $data['customer_name']);
             $this->pdo->commit();
-            return $this->receipt(['order_id' => $orderId, 'tracking_token' => $token, 'status' => 'pending',
+            return $this->receipt(['category_code' => $category, 'unit_code' => $unit, 'order_id' => $orderId, 'tracking_token' => $token, 'status' => 'pending',
                 'created_at' => $created] + $estimate, true);
         } catch (Throwable $error) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -450,6 +460,7 @@ final class QrOrderGateway
             FROM tbl_pos_qr_orders WHERE category_code = ? AND unit_code = ? AND status = 'pending'
             ORDER BY created_at ASC LIMIT 200", [$category, $unit])->fetchAll(PDO::FETCH_ASSOC);
         foreach ($orders as &$order) {
+            $order['allergy_notes'] = PosOrderAllergies::qr($this->pdo, $category, $unit, $order['order_id']);
             $order['total_amount'] = (float)$order['total_amount'];
             $order['items'] = $this->items($order['order_id']);
             foreach ($order['items'] as &$item) {
@@ -537,7 +548,7 @@ final class QrOrderGateway
             if ($order['status'] !== 'pending') {
                 if (($action === 'accept' && $order['status'] === 'accepted') || ($action === 'reject' && $order['status'] === 'rejected')) {
                     $this->pdo->commit();
-                    return $this->receipt($order);
+                    return $this->receipt($order, false, true);
                 }
                 throw new RuntimeException('This order was already processed.', 409);
             }
@@ -587,13 +598,14 @@ final class QrOrderGateway
                     'remarks' => 'Pending', 'order_status' => 'Pending', 'status' => 'Active',
                     'void_date' => '0000-00-00 00:00:00', 'refund_date' => '0000-00-00 00:00:00', 'cart_items' => $cart,
                 ], false);
+                PosOrderAllergies::acceptQr($this->pdo, $category, $unit, $id, (string)$saved['transaction_id'], $userId);
                 $this->query("UPDATE tbl_pos_qr_orders SET status='accepted',transaction_id=?,order_slip_no=?,terminal_number=?,processed_by=?,processed_at=? WHERE order_id=?",
                     [$saved['transaction_id'], $saved['order_slip_no'], $terminal, $userId, $processed, $id]);
                 $order = array_merge($order, ['status' => 'accepted', 'transaction_id' => $saved['transaction_id'],
                     'order_slip_no' => $saved['order_slip_no'], 'processed_at' => $processed]);
             }
             $this->pdo->commit();
-            return $this->receipt($order);
+            return $this->receipt($order, false, true);
         } catch (Throwable $error) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $error;

@@ -11,6 +11,7 @@ import * as ReactDOMServer from "react-dom/server";
 import { transformSync } from "@swc/core";
 import * as discountMath from "../../../utils/discountLineMath.js";
 import * as displayNames from "../../../utils/orderItemDisplayName.js";
+import * as printRows from "../../../utils/orderPrintRows.js";
 
 const root = new URL("../../../../", import.meta.url);
 const require = createRequire(import.meta.url);
@@ -61,6 +62,7 @@ function paymentHarness(details) {
     "../../hooks/useBusinessInfo": () => ({ businessInfo: {}, isBusInfoLoading: false }),
     "../../utils/discountLineMath": discountMath,
     "../../utils/orderItemDisplayName": displayNames,
+    "../../utils/prepareOrderPrintItems": { prepareOrderPrintItems: async ({ items }) => items },
     "../../utils/posAuthenticatedFetch": { posAuthenticatedFetch: () => assert.fail("Unexpected authenticated request") },
   };
   const component = compile("src/components/MainComponents/TransactionPaymentModal.jsx", modules, {
@@ -174,7 +176,7 @@ async function nativePrinterHarness() {
   const electronDirectory = fileURLToPath(new URL("electron/", root));
   const filename = path.join(electronDirectory, "main.cjs");
   const app = new EventEmitter();
-  Object.assign(app, { isPackaged: false, whenReady: () => Promise.resolve(), quit: noop });
+  Object.assign(app, { isPackaged: false, whenReady: () => Promise.resolve(), getPath: () => "/fake-user-data", quit: noop });
   class Window extends EventEmitter {
     constructor() { super(); this.webContents = { openDevTools: noop }; }
     maximize() {}
@@ -187,7 +189,15 @@ async function nativePrinterHarness() {
         app, BrowserWindow: Window, ipcMain: { handle: (name, handler) => handlers.set(name, handler), on: noop },
         protocol: { registerSchemesAsPrivileged: noop },
         session: { defaultSession: { webRequest: { onHeadersReceived: noop } } }, screen: {}, dialog: {},
+        Menu: { getApplicationMenu: () => null, buildFromTemplate: () => ({ append: noop }), setApplicationMenu: noop },
+        MenuItem: class { constructor(options) { Object.assign(this, options); } }, shell: {},
       };
+      if (name === "./standalone-routing.cjs") return require(path.join(electronDirectory, "standalone-routing.cjs"));
+      if (name === "./system-updater.cjs") return { registerSystemUpdater: () => ({ check: async () => {} }) };
+      if (name === "./qrOrderingServer.cjs") return { QrOrderingServer: class {
+        start() { return Promise.resolve({ running: true }); }
+        stop() { return Promise.resolve({ running: false }); }
+      } };
       if (name === "fs") return { existsSync: () => true, readFileSync: () => "{}" };
       if (name === "net") return { Socket: class { constructor() { throw new Error("Tests must never access a printer socket"); } } };
       if (["serialport", "escpos-usb"].includes(name)) throw new Error("Tests must never access a physical printer");
@@ -208,11 +218,12 @@ async function nativePrinterHarness() {
 
 test("billing and payment HTML/native receipts print fixed Corkage once and retain the final amount", async () => {
   const modules = { react: React, "react-dom/server": ReactDOMServer,
-    "./orderItemDisplayName": displayNames };
+    "./orderItemDisplayName": displayNames, "./orderPrintRows": printRows };
   const { BuildPrintableDiscountReceiptHtml } = compile("src/utils/BuildPrintableDiscountReceiptHtml.jsx", modules);
   const { BuildPosPaymentReceiptHtml } = compile("src/utils/BuildPosPaymentReceiptHtml.jsx", modules);
   const PaymentReceipt = compile("src/components/MainComponents/PosPaymentReceipt.jsx", {
     react: React, "../../utils/orderItemDisplayName": displayNames,
+    "../../utils/orderPrintRows": printRows,
     "../../utils/posAuthenticatedFetch": { posAuthenticatedFetch: () => assert.fail("Receipt rendering must not request data") },
   }).default;
   const native = await nativePrinterHarness();

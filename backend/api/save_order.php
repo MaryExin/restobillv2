@@ -21,6 +21,7 @@ require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/pos_report_mirror_activation.php";
 require_once __DIR__ . "/../src/PosOrderItemInstructions.php";
 require_once __DIR__ . "/../src/PosOrderAudit.php";
+require_once __DIR__ . "/../src/PosOrderAllergies.php";
 // Preserve optional product-group support on installed terminals that provide it.
 $productGroupsPath = dirname(__DIR__) . '/src/PosOrderProductGroups.php';
 if (is_file($productGroupsPath)) {
@@ -148,6 +149,7 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
     $discount_type = 'No Discount';
     $payment_method = '';
     $special_instructions = (string)($data["special_instructions"] ?? '');
+    if (array_key_exists('allergy_notes', $data)) PosOrderAllergies::normalize($data['allergy_notes']);
     $cashier = (string)($data["cashier"] ?? '');
     $remarks = (string)($data["remarks"] ?? '');
     $order_status = (string)($data["order_status"] ?? '');
@@ -376,6 +378,8 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
 
     }
 
+    $savedAllergyNotes = PosOrderAllergies::savePos($pdo, $Category_Code, $Unit_Code, (string)$transaction_id, $data, $user_id);
+
     $activity_date_time = date("Y-m-d H:i:s");
     $type_of_activity = "POS ORDER";
     $activity_performed = "SAVE ORDER";
@@ -554,6 +558,7 @@ function posSaveOrder(PDO $pdo, array $config, array $data, bool $manageTransact
         "transaction_id" => $transaction_id,
         "order_slip_no" => $order_slip_no,
         "total_amount" => round($totalAmount, 2),
+        "allergy_notes" => $savedAllergyNotes,
         "report_mirror_activation" => $reportMirrorActivation
     ];
     } catch (Throwable $error) {
@@ -588,6 +593,6 @@ try {
     echo json_encode(posSaveOrder($pdo, $config, $data));
 } catch (Throwable $error) {
     // Retain the legacy empty-cart response status for existing POS callers.
-    http_response_code($error instanceof PosAutoSchemaException ? 503 : ($error instanceof InvalidArgumentException && $error->getMessage() === 'No cart items received' ? 200 : 500));
+    http_response_code($error instanceof PosAutoSchemaException ? 503 : ($error instanceof InvalidArgumentException && $error->getMessage() === 'No cart items received' ? 200 : ($error instanceof InvalidArgumentException && $error->getCode() === 400 ? 400 : 500)));
     echo json_encode(["status" => "error", "message" => $error->getMessage()]);
 }

@@ -13,6 +13,7 @@ import * as orderItemDisplayName from "../../../utils/orderItemDisplayName.js";
 import * as menuCoffeeAddons from "../../../utils/menuCoffeeAddons.js";
 import * as coffeeAddonCart from "../../../utils/coffeeAddonCart.js";
 import * as orderCombinationCart from "../../../utils/orderCombinationCart.js";
+import * as orderAllergyNotes from "../../../utils/orderAllergyNotes.js";
 
 const projectRoot = new URL("../../../../", import.meta.url);
 const noop = () => null;
@@ -69,6 +70,8 @@ function harness(file, supplied = {}, moduleOverrides = {}) {
     '../../utils/menuCoffeeAddons': menuCoffeeAddons,
     '../../utils/coffeeAddonCart': coffeeAddonCart,
     '../../utils/orderCombinationCart': orderCombinationCart,
+    '../../utils/orderAllergyNotes': orderAllergyNotes,
+    '../../utils/prepareOrderPrintItems': { prepareOrderPrintItems: async ({ items }) => items },
     './CoffeeAddonModal': CoffeeAddonModal,
     '../../hooks/useCoffeeAddonOptions': () => ({ product: null, addons: [], isLoading: false, error: '', retry: noop }),
     './PlatterCombinationOptions': PlatterCombinationOptions,

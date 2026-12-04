@@ -57,7 +57,7 @@ try {
         $gateway->verifyHost($category, $unit, (string)($_SERVER['HTTP_X_QR_HOST_TOKEN'] ?? ''));
         // A valid POS-configured host may initialize missing order storage.
         // Never create host authorization records from a public request.
-        posEnsureTables($pdo, ['tbl_pos_qr_orders', 'tbl_pos_qr_order_items',
+        posEnsureTables($pdo, ['tbl_pos_qr_orders', 'tbl_pos_qr_order_items', 'tbl_pos_order_allergy_logs',
             'tbl_pos_tables', 'tbl_pos_transactions', 'tbl_pos_transactions_payments', 'tbl_pos_settings',
             'tbl_inventory_products_masterlist', 'tbl_pricing_details', 'lkp_sales_type', 'tbl_pricing_by_sales_type']);
     } else {

@@ -1,6 +1,6 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { getOrderItemDisplayName } from "./orderItemDisplayName";
+import { getOrderPrintRows } from "./orderPrintRows";
 
 const peso = (value) =>
   Number(value || 0).toLocaleString("en-PH", {
@@ -21,6 +21,11 @@ export function BuildPrintableDiscountReceiptHtml({
   const safeTransaction = transaction || {};
   const safeComputed = computed || {};
   const safeItems = Array.isArray(items) ? items : [];
+  const printRows = getOrderPrintRows(safeItems, {
+    quantity: (item) => Number(item.sales_quantity || 0),
+    unitPrice: (item) => Number(item.selling_price || 0),
+    lineAmount: (item) => Number(item.sales_quantity || 0) * Number(item.selling_price || 0),
+  });
 
   const companyName = String(businessInfo?.companyName || "COMPANY").trim();
   const storeName = String(businessInfo?.storeName || "STORE").trim();
@@ -350,30 +355,28 @@ export function BuildPrintableDiscountReceiptHtml({
                 </tr>
               </thead>
               <tbody>
-                {safeItems.map((item, index) => {
-                  const qty = Number(item.sales_quantity || 0);
-                  const price = Number(item.selling_price || 0);
-                  const lineTotal = qty * price;
+                {printRows.map((row, index) => {
+                  const item = row.source;
+                  const qty = row.quantity;
+                  const lineTotal = row.amount;
 
                   const isDiscountable =
                     String(item.isDiscountable || "")
                       .trim()
                       .toLowerCase() === "yes";
 
-                  const itemLabel = getOrderItemDisplayName(
-                    item.item_name || item.product_id || "-",
-                  ).toUpperCase();
+                  const itemLabel = row.name.toUpperCase();
 
                   return (
                     <tr key={item.ID || index} className="item-row">
-                      <td className="item-col">
-                        • {itemLabel}
-                        {isDiscountable ? " (D)" : ""}
+                      <td colSpan={row.combined ? 2 : undefined} className={row.combined ? undefined : "item-col"} style={{ verticalAlign: "top" }}>
+                        <div>{row.combined ? <span style={{ display: "inline-block", minWidth: `${Math.max(3, String(qty).length + 2)}ch` }}>{qty}</span> : "• "}{itemLabel}{isDiscountable ? " (D)" : ""}</div>
+                        {row.flavors && <div style={{ paddingLeft: `${Math.max(3, String(qty).length + 2)}ch`, overflowWrap: "anywhere" }}>{row.flavors}</div>}
                       </td>
-                      <td className="qty-col nowrap">
-                        {qty} {item.unit_of_measure || ""}
-                      </td>
-                      <td className="amt-col nowrap">{peso(lineTotal)}</td>
+                      {!row.combined && <td className="qty-col nowrap">
+                        {`${qty} ${item.unit_of_measure || ""}`}
+                      </td>}
+                      <td className="amt-col nowrap" style={{ verticalAlign: "top" }}>{peso(lineTotal)}</td>
                     </tr>
                   );
                 })}

@@ -14,5 +14,5 @@ const POS_TRANSACTION_MIRROR_SOURCE_TABLES = [
 const POS_ORDER_STORAGE_TABLES = [
     ...POS_TRANSACTION_MIRROR_SOURCE_TABLES,
     'tbl_pos_tables', 'tbl_pos_document_counters', 'tbl_pos_settings', 'tbl_pos_shifting_records',
-    'tbl_main_activity_logs', 'tbl_main_transaction_logs',
+    'tbl_main_activity_logs', 'tbl_main_transaction_logs', 'tbl_pos_order_allergy_logs',
 ];

@@ -18,6 +18,7 @@ require_once __DIR__ . "/pos_order_schema.php";
 require_once __DIR__ . "/../src/PosOrderItemInstructions.php";
 require_once __DIR__ . "/../src/PosCurrentBillItems.php";
 require_once __DIR__ . "/../src/PosOrderSnapshot.php";
+require_once __DIR__ . "/../src/PosOrderAllergies.php";
 $productGroupsPath = dirname(__DIR__) . '/src/PosOrderProductGroups.php';
 if (is_file($productGroupsPath)) {
     require_once $productGroupsPath;
@@ -94,6 +95,7 @@ $stmtTransactionLog = null;
 $lockTransaction = null;
 
 try {
+    if (array_key_exists('allergy_notes', $_POST)) PosOrderAllergies::normalize($_POST['allergy_notes']);
     $originalCartItems = null;
     if (array_key_exists('original_cart_items', $_POST)) {
         if (!is_string($_POST['original_cart_items'])) throw new InvalidArgumentException('original_cart_items must be a JSON array.', 400);
@@ -106,7 +108,7 @@ try {
             throw new InvalidArgumentException('original_cart_items must be a JSON array.', 400);
         }
     }
-    posEnsureTables($conn, [...POS_TRANSACTION_MIRROR_SOURCE_TABLES, 'tbl_main_activity_logs', 'tbl_main_transaction_logs']);
+    posEnsureTables($conn, [...POS_TRANSACTION_MIRROR_SOURCE_TABLES, 'tbl_main_activity_logs', 'tbl_main_transaction_logs', 'tbl_pos_order_allergy_logs']);
     $hasItemInstruction = posOrderHasItemInstructionColumn($conn);
     posOrderValidateItemInstructions($cart_items, $hasItemInstruction);
 
@@ -415,6 +417,7 @@ try {
     $stmtTransactionLog->close();
     $stmtTransactionLog = null;
 
+    $savedAllergyNotes = PosOrderAllergies::savePos($conn, (string)$Category_Code, (string)$Unit_Code, (string)$transaction_id, $_POST, (string)$user_id);
     $savedOriginalCartItems = posOrderReadSnapshot($conn, (string)$transaction_id, (string)$Category_Code, (string)$Unit_Code);
     if (!$conn->commit()) {
         throw new Exception("Commit failed: " . $conn->error);
@@ -438,6 +441,7 @@ try {
         "transaction_id" => $transaction_id,
         "order_slip_no" => $order_slip_no,
         "total_amount" => $totalAmount,
+        "allergy_notes" => $savedAllergyNotes,
         "original_cart_items" => $savedOriginalCartItems,
         "requires_rebilling" => $remarks === 'Pending QR Rebill',
         "report_mirror_warning" => $reportMirrorWarning

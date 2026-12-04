@@ -2,7 +2,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Receipt from "../components/MainComponents/Receipt";
-import { getOrderItemDisplayName } from "./orderItemDisplayName";
+import { getOrderPrintRows } from "./orderPrintRows";
 
 const peso = (value) =>
   Number(value || 0).toLocaleString("en-PH", {
@@ -31,6 +31,12 @@ export function BuildOrderReceiptHtml({
       cartItems = productcart;
     }
   }
+
+  const printRows = getOrderPrintRows(cartItems, {
+    quantity: (item) => Number(item.quantity || 0),
+    unitPrice: (item) => Number(item.price || 0),
+    lineAmount: (item) => Number(item.price || 0) * Number(item.quantity || 0),
+  });
 
   const receipt = (
     <html>
@@ -352,24 +358,25 @@ export function BuildOrderReceiptHtml({
                   </td>
                 </tr>
               ) : (
-                cartItems.map((item, index) => (
-                  <tr key={item.code || index} className="item-row">
-                    <td className="py-2 leading-tight item-col">
-                      <div className="bold uppercase">{getOrderItemDisplayName(item.name)}</div>
+                printRows.map((row, index) => (
+                  <tr key={row.source.code || index} className="item-row">
+                    <td colSpan={row.combined ? 2 : undefined} className={`py-2 leading-tight${row.combined ? "" : " item-col"}`} style={{ verticalAlign: "top" }}>
+                      <div className="bold uppercase">{row.combined && <span style={{ display: "inline-block", minWidth: `${Math.max(3, String(row.quantity).length + 2)}ch` }}>{row.quantity}</span>}{row.name}</div>
+                      {row.flavors && <div className="mt-1" style={{ paddingLeft: `${Math.max(3, String(row.quantity).length + 2)}ch`, overflowWrap: "anywhere" }}>{row.flavors}</div>}
 
-                      {item.itemInstruction ? (
+                      {row.instruction ? (
                         <div className="text-9 italic mt-1">
-                          Note: {item.itemInstruction}
+                          Note: {row.instruction}
                         </div>
                       ) : null}
 
-                      <div className="text-8 mt-1">{item.code}</div>
+                      {!row.combined && <div className="text-8 mt-1">{row.source.code}</div>}
                     </td>
 
-                    <td className="qty-col py-2 nowrap">{item.quantity}</td>
+                    {!row.combined && <td className="qty-col py-2 nowrap">{row.quantity}</td>}
 
-                    <td className="amt-col py-2 nowrap">
-                      ₱{peso(Number(item.price) * Number(item.quantity))}
+                    <td className="amt-col py-2 nowrap" style={{ verticalAlign: "top" }}>
+                      ₱{peso(row.amount)}
                     </td>
                   </tr>
                 ))

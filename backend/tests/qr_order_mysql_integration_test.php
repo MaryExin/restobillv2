@@ -10,7 +10,7 @@ if (($argv[1] ?? '') === 'qr-worker') {
     define('RESTOBILL_SAVE_ORDER_LIBRARY', true);
     require_once __DIR__ . '/../api/save_order.php';
     require_once __DIR__ . '/../src/QrOrderGateway.php';
-    $workerPdo = new PDO('mysql:host=127.0.0.1;dbname=' . $workerDb . ';charset=utf8mb4', getenv('QR_TEST_USER') ?: 'root', getenv('QR_TEST_PASSWORD') ?: '',
+    $workerPdo = new PDO('mysql:host=127.0.0.1;port=' . (int)(getenv('QR_TEST_PORT') ?: 3306) . ';dbname=' . $workerDb . ';charset=utf8mb4', getenv('QR_TEST_USER') ?: 'root', getenv('QR_TEST_PASSWORD') ?: '',
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
     try {
         $workerGateway = new QrOrderGateway($workerPdo, ['db' => $workerDb, 'report_db' => $workerDb]);
@@ -31,7 +31,7 @@ if (!$source || !preg_match('/^[a-zA-Z0-9_]+$/', $source)) {
     exit(0);
 }
 $db = 'qr_test_' . bin2hex(random_bytes(6));
-$pdo = new PDO('mysql:host=127.0.0.1;charset=utf8mb4', getenv('QR_TEST_USER') ?: 'root', getenv('QR_TEST_PASSWORD') ?: '', [
+$pdo = new PDO('mysql:host=127.0.0.1;port=' . (int)(getenv('QR_TEST_PORT') ?: 3306) . ';charset=utf8mb4', getenv('QR_TEST_USER') ?: 'root', getenv('QR_TEST_PASSWORD') ?: '', [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 ]);
@@ -90,6 +90,7 @@ try {
     }
     $pdo->exec("USE `$db`");
     $pdo->exec(file_get_contents(__DIR__ . '/../../database/2026-11-12_qr_ordering.sql'));
+    posEnsureTables($pdo, ['tbl_pos_order_allergy_logs']);
     if (!posOrderHasItemInstructionColumn($pdo)) {
         $pdo->exec(file_get_contents(__DIR__ . '/../../database/2026-10-21_pos_order_item_instruction.sql'));
     }
@@ -109,9 +110,10 @@ try {
     checkQr(count($menu['products']) === 1 && $menu['products'][0]['selling_price'] === 112.0, 'Menu must use active POS pricing');
     checkQr(!isset($menu['products'][0]['unit_cost']), 'Public menu must hide costs');
     $input = ['request_id' => '61a23729-38ca-4779-9c1f-bcab36be6b51', 'table_number' => 'Table QA', 'order_type' => 'DINE IN',
-        'customer_name' => 'Test Guest', 'customer_head_count' => 2, 'notes' => 'Serve together',
+        'customer_name' => 'Test Guest', 'customer_head_count' => 2, 'notes' => 'Serve together', 'allergy_notes' => 'Peanuts',
         'items' => [['product_id' => 'P-QR-TEST', 'quantity' => 2, 'selling_price' => 0.01, 'item_instruction' => 'No onions']]];
     $submitted = $gateway->submit($category, $unit, $input);
+    checkQr($submitted['allergy_notes'] === 'Peanuts' && !isset($submitted['transaction_allergy_notes']), 'QR submission keeps guest allergy private to its own declaration');
     checkQr($submitted['total_amount'] === 224.0, 'Ignore customer-supplied prices');
     checkQr($submitted === $gateway->submit($category, $unit, $input), 'Retries must return the same receipt');
     $changed = $input; $changed['items'][0]['quantity'] = 3;
@@ -129,6 +131,8 @@ try {
     rejectsQr(fn() => $gateway->process($category, $unit, 'accept', $decision, '1', 'QA cashier'), 'Price changes must require a new order');
     $pdo->exec("UPDATE tbl_pricing_details SET srp=112 WHERE inv_code='P-QR-TEST'");
     $accepted = $gateway->process($category, $unit, 'accept', $decision, '1', 'QA cashier');
+    checkQr($accepted['transaction_allergy_notes'] === 'Peanuts', 'Acceptance exposes active allergies to staff');
+    checkQr(PosOrderAllergies::current($pdo, $category, $unit, (string)$accepted['transaction_id']) === 'Peanuts', 'QR allergies reach saved POS order');
     checkQr($accepted['status'] === 'accepted', 'Valid order must be accepted');
     rejectsQr(fn() => $gateway->process($category, $unit, 'accept', ['order_id' => $rival['order_id'], 'terminal_number' => '1'], '1', 'QA cashier'), 'A competing pending guest must not commandeer the table after another order is accepted');
     $gateway->process($category, $unit, 'reject', ['order_id' => $rival['order_id']], '1', 'QA cashier');
@@ -168,8 +172,10 @@ try {
     $batchInput = $second;
     $batchInput['request_id'] = '61a23729-38ca-4779-9c1f-bcab36be6b53';
     $batchInput['items'][0]['quantity'] = 1;
+    $batchInput['allergy_notes'] = 'Shellfish';
     $batch = $gateway->submit($category, $unit, $batchInput);
     $batchAccepted = $gateway->process($category, $unit, 'accept', ['order_id' => $batch['order_id'], 'terminal_number' => '1'], '1', 'QA cashier');
+    checkQr($batchAccepted['transaction_allergy_notes'] === "Peanuts\n\nShellfish", 'Additional QR batch accumulates existing and new allergies');
     checkQr((string)$batchAccepted['transaction_id'] === (string)$accepted['transaction_id'] && $batchAccepted['is_additional'] === true, 'Additional batches must append to the authorized open transaction');
     checkQr((int)$pdo->query("SELECT COUNT(*) FROM tbl_pos_transactions WHERE table_number='Table QA' AND remarks='Pending'")->fetchColumn() === 1, 'Additional batches must leave one unpaid transaction on the table');
     $originalQuantity = $pdo->prepare('SELECT SUM(sales_quantity) FROM tbl_pos_transactions_detailed WHERE transaction_id=?');
@@ -187,8 +193,10 @@ try {
     // RENAME targets only our generated disposable schema, never the source DB.
     $rollbackInput = $second;
     $rollbackInput['request_id'] = '61a23729-38ca-4779-9c1f-bcab36be6b54';
+    $rollbackInput['allergy_notes'] = 'Milk';
     $rollbackReceipt = $gateway->submit($category, $unit, $rollbackInput);
     $rollbackDecision = ['order_id' => $rollbackReceipt['order_id'], 'terminal_number' => '1'];
+    $beforeAllergies = $pdo->query('SELECT * FROM tbl_pos_order_allergy_logs ORDER BY id')->fetchAll();
     $beforeCounters = $pdo->query('SELECT * FROM tbl_pos_document_counters')->fetchAll();
     $beforeHeaders = (int)$pdo->query('SELECT COUNT(*) FROM tbl_pos_transactions')->fetchColumn();
     $beforeDetails = (int)$pdo->query('SELECT COUNT(*) FROM tbl_pos_transactions_detailed')->fetchColumn();
@@ -198,6 +206,7 @@ try {
     } finally {
         $pdo->exec("RENAME TABLE `$db`.`qr_test_hidden_activity_logs` TO `$db`.`tbl_main_activity_logs`");
     }
+    checkQr($pdo->query('SELECT * FROM tbl_pos_order_allergy_logs ORDER BY id')->fetchAll() === $beforeAllergies, 'Failed acceptance preserves submission without applying allergies');
     checkQr(!$pdo->inTransaction(), 'Failed writer must release its transaction');
     checkQr((int)$pdo->query('SELECT COUNT(*) FROM tbl_pos_transactions')->fetchColumn() === $beforeHeaders, 'Failed writer must roll back the POS header');
     checkQr((int)$pdo->query('SELECT COUNT(*) FROM tbl_pos_transactions_detailed')->fetchColumn() === $beforeDetails, 'Failed writer must roll back the POS details');
@@ -205,6 +214,7 @@ try {
     $rollbackStatus = $gateway->status($category, $unit, ['order_id' => $rollbackReceipt['order_id'], 'tracking_token' => $rollbackReceipt['tracking_token']]);
     checkQr($rollbackStatus['status'] === 'pending' && $rollbackStatus['transaction_id'] === null, 'Failed writer must leave the QR order pending');
     $recovered = $gateway->process($category, $unit, 'accept', $rollbackDecision, '1', 'QA cashier');
+    checkQr($recovered['transaction_allergy_notes'] === "Peanuts\n\nShellfish\n\nMilk", 'Repaired acceptance adds the allergy exactly once');
     checkQr($recovered['status'] === 'accepted' && (int)$recovered['transaction_id'] === (int)$batchAccepted['transaction_id'], 'Retry after repair must append to the same transaction');
 
     // Read the actual settings structure and exercise the current POS automatic

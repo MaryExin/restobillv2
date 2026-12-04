@@ -49,6 +49,8 @@ def build():
         # change its field types or deploy a CREATE statement that cannot run.
         tables.pop('tbl_payroll_employee_masterlist')
         tables.update(extra)
+        if kind == 'primary':
+            tables.update(definitions('database/2026-12-03_pos_order_allergy_logs.sql'))
         tables.update({name: value for name, value in optional.items() if (kind == 'report') == (name == 'tbl_pos_report_backfill_jobs')})
         for name, value in tables.items():
             assert all(dependency in tables for dependency in value['depends']), name

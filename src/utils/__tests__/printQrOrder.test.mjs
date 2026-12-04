@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { transformSync } from "@swc/core";
 import * as displayNames from "../orderItemDisplayName.js";
+import * as printRows from "../orderPrintRows.js";
+import * as allergyNotes from "../orderAllergyNotes.js";
 
 const require = createRequire(import.meta.url);
 const compile = (relative, mocks, window) => {
@@ -20,9 +22,10 @@ function load(window) {
   const receipts = compile("../BuildOrderlistPrintHtml.jsx", {
     "../components/MainComponents/Receipt": { default: () => null },
     "./orderItemDisplayName": displayNames,
+    "./orderPrintRows": printRows,
   }, window);
   const fallback = compile("../printWithPdfFallback.js", {}, window);
-  return compile("../printQrOrder.js", { "./BuildOrderlistPrintHtml.jsx": receipts, "./printWithPdfFallback.js": fallback }, window);
+  return compile("../printQrOrder.js", { "./BuildOrderlistPrintHtml.jsx": receipts, "./printWithPdfFallback.js": fallback, "./orderAllergyNotes.js": allergyNotes }, window);
 }
 
 const order = Object.freeze({ order_id: "QR-1", table_number: "Table 01", order_type: "DINE IN", customer_head_count: 2,
@@ -150,4 +153,27 @@ test("invalid order values and browser-only contexts report failure without prin
   for (const invalid of [{ ...order, total_amount: null }, { ...order, items: [] }, { ...order, items: [{ ...order.items[0], quantity: -1 }] }, { ...order, items: [{ ...order.items[0], selling_price: null }] }]) {
     assert.equal((await printQrOrder({ order: invalid, transactionId: "1000001" })).success, false);
   }
+});
+
+test("allergy declarations reach kitchen tickets and escaped PDF fallbacks", async () => {
+  let printed, pdf;
+  const { printQrOrder } = load({ electronAPI: {
+    printEscPos: async (payload) => { printed = payload; return { success: false }; },
+    printToPDF: async (payload) => { pdf = payload; return { success: true }; },
+  } });
+  await printQrOrder({ order: { ...order, allergy_notes: "Peanuts\n\x1b<script>Shellfish</script>" }, transactionId: "1000001" });
+  assert.match(printed.instructions, /^ALLERGY ALERT: Peanuts\n<script>Shellfish<\/script>/);
+  assert.doesNotMatch(printed.instructions, /\x1b/);
+  assert.match(pdf.html, /ALLERGY ALERT: Peanuts/);
+  assert.match(pdf.html, /&lt;script&gt;Shellfish&lt;\/script&gt;/);
+  assert.doesNotMatch(pdf.html, /<script>/);
+});
+
+test("additional tickets retain earlier transaction allergies even when the new batch has none", () => {
+  const { buildQrOrderPrintPayload } = load({});
+  const payload = buildQrOrderPrintPayload({
+    order: { ...order, allergy_notes: "", transaction_allergy_notes: "Peanuts\nShellfish" },
+    transactionId: "1000001", printMode: "additional",
+  });
+  assert.match(payload.instructions, /^ALLERGY ALERT: Peanuts\nShellfish/);
 });

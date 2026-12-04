@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QRCodeSVG } from "qrcode.react";
-import { getOrderItemDisplayName } from "./orderItemDisplayName";
+import { getOrderPrintLabel } from "./orderPrintRows";
 
 const peso = (value) =>
   Number(value || 0).toLocaleString("en-PH", {
@@ -13,7 +13,8 @@ export function BuildQrItemsHtml({ items, table, transactionId }) {
   const safeItems = Array.isArray(items) ? items : [];
 
   const slips = safeItems.map((item, index) => {
-    const name = getOrderItemDisplayName(item?.name || item?.originalName || item?.code || "ITEM")
+    const label = getOrderPrintLabel(item);
+    const name = label.name
       .replace(/\s+/g, " ")
       .trim()
       .toUpperCase();
@@ -30,7 +31,10 @@ export function BuildQrItemsHtml({ items, table, transactionId }) {
         key={index}
         style={isLast ? {} : { pageBreakAfter: "always" }}
       >
-        <div className="qr-name">{name}</div>
+        <div className={label.flavors ? "qr-combination" : undefined}>
+          <div className="qr-name">{label.flavors && <span style={{ display: "inline-block", minWidth: "3ch" }}>1</span>}{name}</div>
+          {label.flavors && <div className="qr-flavors">{label.flavors}</div>}
+        </div>
         {code ? <div>{code}</div> : null}
         {table ? <div>TABLE: {table}</div> : null}
         {transactionId ? <div>TX: {transactionId}</div> : null}
@@ -65,6 +69,8 @@ export function BuildQrItemsHtml({ items, table, transactionId }) {
             text-align: center;
           }
           .qr-name { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+          .qr-combination { text-align: left; }
+          .qr-flavors { padding-left: 3ch; font-size: 13px; margin-bottom: 4px; overflow-wrap: anywhere; }
           .qr-price { margin: 4px 0; }
           .qr-code { display: flex; justify-content: center; margin: 8px 0; }
           .qr-divider {

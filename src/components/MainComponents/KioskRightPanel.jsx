@@ -219,6 +219,7 @@ const KioskRightPanel = ({
   onPrintQR,
   onAppToPos,
   onPrintOrderSummary,
+  cartFooter,
 }) => {
   const [showQuickOptions, setShowQuickOptions] = useState(false);
 
@@ -264,6 +265,7 @@ const KioskRightPanel = ({
         </div>
       </div>
 
+      <div className="flex flex-1 min-h-0 flex-col overflow-y-auto">
       {/* ── Empty Cart Placeholder ── */}
       {totalItems === 0 && (
         <div className="flex flex-col items-center justify-center flex-1 gap-4 px-6 py-8">
@@ -290,7 +292,7 @@ const KioskRightPanel = ({
 
       {/* ── Cart Items (shared card design with Restaurant mode) ── */}
       {totalItems > 0 && (
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
+        <div className="px-3 py-3 space-y-3">
           {cartItems.map((item, idx) => (
             <KioskCartItem
               key={item.lineId || item.item_id || idx}
@@ -303,6 +305,8 @@ const KioskRightPanel = ({
           ))}
         </div>
       )}
+      {cartFooter}
+      </div>
 
       {/* ── Order Summary button ── */}
       <div className="px-3 mt-2 shrink-0">
