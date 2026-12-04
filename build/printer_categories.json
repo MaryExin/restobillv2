@@ -1,0 +1,7 @@
+{
+  "newTransaction": {
+    "bluetooth": { "connection": "", "categories": [] },
+    "lan": { "connection": "", "categories": [] },
+    "usb": { "connection": "", "categories": [] }
+  }
+}

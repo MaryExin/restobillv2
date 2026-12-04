@@ -190,16 +190,67 @@ function getWritableConfigPath(fileName) {
   return filePath;
 }
 
+// Installed apps keep printer settings (printer.txt, printer_categories.json)
+// in resources\. The Windows installer (build/installer.nsh) lets standard
+// users write those files. Where they are still read-only (older installs,
+// XAMPP/standalone editions) settings fall back to userData\config as before.
+const editableConfigTargets = new Map();
+
+function canWriteExistingFile(filePath) {
+  // fs.accessSync(W_OK) ignores Windows ACLs, so open the file for writing
+  // without changing it.
+  try {
+    fs.closeSync(fs.openSync(filePath, "r+"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getEditableConfigPath(fileName) {
+  if (!app.isPackaged) return path.join(__dirname, "..", "public", fileName);
+  if (!editableConfigTargets.has(fileName)) {
+    const resourcesFile = path.join(process.resourcesPath, fileName);
+    editableConfigTargets.set(fileName, canWriteExistingFile(resourcesFile)
+      ? resourcesFile
+      : getWritableConfigPath(fileName));
+  }
+  return editableConfigTargets.get(fileName);
+}
+
+function writeEditableConfigText(fileName, text) {
+  const target = getEditableConfigPath(fileName);
+  if (!app.isPackaged || target !== path.join(process.resourcesPath, fileName)) {
+    fs.writeFileSync(target, text, "utf8");
+    return target;
+  }
+  try {
+    fs.writeFileSync(target, text, "utf8");
+  } catch (error) {
+    console.error(`resources\\${fileName} is read-only; saving to userData`, error);
+    const fallback = getWritableConfigPath(fileName);
+    editableConfigTargets.set(fileName, fallback);
+    fs.writeFileSync(fallback, text, "utf8");
+    return fallback;
+  }
+  // A reinstall replaces the resources file with the bundled default; the
+  // installer restores the user's settings from this copy.
+  try {
+    const backupPath = path.join(app.getPath("userData"), "config", fileName);
+    fs.mkdirSync(path.dirname(backupPath), { recursive: true });
+    fs.writeFileSync(backupPath, text, "utf8");
+  } catch (error) {
+    console.error(`Failed to back up ${fileName} to userData`, error);
+  }
+  return target;
+}
+
 function getPrinterFilePath() {
-  return app.isPackaged
-    ? getWritableConfigPath("printer.txt")
-    : path.join(__dirname, "..", "public", "printer.txt");
+  return getEditableConfigPath("printer.txt");
 }
 
 function getPrinterCategoriesFilePath() {
-  return app.isPackaged
-    ? getWritableConfigPath("printer_categories.json")
-    : path.join(__dirname, "..", "public", "printer_categories.json");
+  return getEditableConfigPath("printer_categories.json");
 }
 
 function readPrinterCategories() {
@@ -2850,17 +2901,35 @@ app.whenReady().then(() => {
           0,
         );
 
-      const btItems  = hasBT  ? safeItems.filter((i) => btCats.has(getItemCat(i)))  : [];
-      const lanItems = hasLAN ? safeItems.filter((i) => lanCats.has(getItemCat(i))) : [];
-      const usbItems = hasUSB ? safeItems.filter((i) => usbCats.has(getItemCat(i))) : [];
-      const otherItems = safeItems.filter((i) => {
-        const cat = getItemCat(i);
-        return (
-          !(hasBT  && btCats.has(cat))  &&
-          !(hasLAN && lanCats.has(cat)) &&
-          !(hasUSB && usbCats.has(cat))
-        );
+      const routesFor = (item) => {
+        const cat = getItemCat(item);
+        const routes = [];
+        if (hasBT && btCats.has(cat)) routes.push("bt");
+        if (hasLAN && lanCats.has(cat)) routes.push("lan");
+        if (hasUSB && usbCats.has(cat)) routes.push("usb");
+        return routes.length ? routes : ["other"];
+      };
+
+      // A combined order (2 flavors) is saved as two half rows that can belong
+      // to different categories, e.g. GJ FRIED CHICKEN + BUFFALO WINGS. Route
+      // the pair as one unit: every printer that receives either half gets
+      // both, so it prints as a single "2 FLVRS" line instead of a lone half.
+      // Pairing uses the same quantity/price readers as the slip builder.
+      const { getOrderPrintRows } = await loadOrderPrintRows();
+      const routed = { bt: [], lan: [], usb: [], other: [] };
+      getOrderPrintRows(safeItems, {
+        quantity: (item) => Number(item?.quantity || 0),
+        unitPrice: (item) => Number(item?.price || 0),
+        lineAmount: (item) => Number(item?.quantity || 0) * Number(item?.price || 0),
+      }).forEach((row) => {
+        new Set(row.sources.flatMap(routesFor))
+          .forEach((route) => routed[route].push(...row.sources));
       });
+
+      const btItems = routed.bt;
+      const lanItems = routed.lan;
+      const usbItems = routed.usb;
+      const otherItems = routed.other;
 
       const results = [];
 
@@ -5517,10 +5586,12 @@ app.whenReady().then(() => {
 
   ipcMain.handle("save-printer-categories", (_event, payload) => {
     try {
-      const ok = writeJsonFileSafe(getPrinterCategoriesFilePath(), payload);
-      return ok
-        ? { success: true }
-        : { success: false, message: "Failed to write printer_categories.json" };
+      const savedPath = writeEditableConfigText(
+        "printer_categories.json",
+        JSON.stringify(payload, null, 2),
+      );
+      console.log("Saved printer_categories.json to:", savedPath);
+      return { success: true, path: savedPath };
     } catch (error) {
       console.error("Failed to save printer categories:", error);
       return { success: false, message: error.message };
@@ -5538,14 +5609,14 @@ app.whenReady().then(() => {
 
   ipcMain.handle("save-printer-config", (_event, payload) => {
     try {
-      const printerPath = getPrinterFilePath();
       const existing = getPrinterConfigMap();
       const merged = { ...existing, ...payload };
       const text = Object.entries(merged)
         .map(([k, v]) => `${k}: ${v}`)
         .join("\n");
-      fs.writeFileSync(printerPath, text, "utf8");
-      return { success: true };
+      const savedPath = writeEditableConfigText("printer.txt", text);
+      console.log("Saved printer.txt to:", savedPath);
+      return { success: true, path: savedPath };
     } catch (error) {
       console.error("Failed to save printer config:", error);
       return { success: false, message: error.message };

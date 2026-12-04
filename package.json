@@ -134,6 +134,10 @@
         "to": "printer.txt"
       },
       {
+        "from": "build/printer_categories.json",
+        "to": "printer_categories.json"
+      },
+      {
         "from": "public/pos-config.json",
         "to": "pos-config.json"
       },
@@ -163,6 +167,7 @@
     },
     "nsis": {
       "oneClick": false,
+      "include": "build/installer.nsh",
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true

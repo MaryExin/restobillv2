@@ -296,7 +296,7 @@ test("void and refund combined lines add stored subtotals while other receipts r
   assert.equal(items[1].subtotal, 550);
 });
 
-test("kitchen pairs compatible categories only within the same printer job", async () => {
+test("kitchen keeps a combined pair together even when its halves route to different printers", async () => {
   const items = pizzaPair();
   items[1].item_category = "PIZZA";
   const data = deepFreeze({ items });
@@ -313,12 +313,43 @@ test("kitchen pairs compatible categories only within the same printer job", asy
   } } });
   assert.equal((await split.handlers.get("print-escpos")({}, data)).success, true, JSON.stringify(split.errors));
   assert.equal(split.printed.length, 2);
-  assert.match(split.printed[0].text, /5 CHEESE 12" \(COMBINE FLAVOR\)/);
-  assert.match(split.printed[1].text, /ALL MEAT 12" \(COMBINE FLAVOR\)/);
   for (const output of split.printed) {
-    assert.doesNotMatch(output.text, /2 FLVRS/);
-    assert.match(output.text, /1X/);
+    assert.match(output.text, /1   2 FLVRS 12"\n    5 Cheese, All Meat/);
+    // The PIZZA HALF category heading still reads "(COMBINE FLAVOR)"; no
+    // single half may print as its own item line.
+    assert.doesNotMatch(output.text, /12" \(COMBINE FLAVOR\)/);
+    assert.equal((output.text.match(/2 FLVRS/g) || []).length, 1);
   }
+});
+
+test("routed chicken pair prints combined when only one half's category is routed", async () => {
+  // Matches the receipt: BUFALLO WINGS routed to a kitchen printer while
+  // GJ FRIED CHICKEN is not, so the default printer used to get one half and
+  // the routed printer the other, each printing a lone "(COMBINE FLAVOR)" line.
+  const instruction = "2-flavor chicken Double: GJ FRIED CHICKEN + BUFFALO WINGS Spicy";
+  const items = [
+    { ...orderItem("GJ FRIED CHICKEN DOUBLE HALF", "GJ-D"), item_category: "GJ FRIED CHICKEN",
+      quantity: 1, itemInstruction: instruction },
+    { ...orderItem("BUFFALO WINGS DOUBLE SPICY HALF", "BW-DS"), item_category: "BUFALLO WINGS",
+      quantity: 1, itemInstruction: instruction },
+    { ...orderItem("BOLOGNESE", "BOLO"), item_category: "PASTA", quantity: 1, itemInstruction: "" },
+  ];
+  const data = deepFreeze({ items });
+  const { handlers, printed, errors } = await loadPrinting({ categories: { newTransaction: {
+    lan: { categories: ["BUFALLO WINGS", "PASTA"], connection: "network:192.0.2.1:9100" },
+  } } });
+  assert.equal((await handlers.get("print-escpos")({}, data)).success, true, JSON.stringify(errors));
+  assert.equal(printed.length, 2);
+  const [kitchen, fallback] = printed.map((output) => output.text);
+  for (const text of [kitchen, fallback]) {
+    assert.match(text, /1   2 FLVRS DOUBLE\n    GJ Fried Chicken, Buffalo Wings Spicy\n/);
+    assert.doesNotMatch(text, /\(COMBINE FLAVOR\)/);
+    assert.doesNotMatch(text, /\*\* 2-flavor/);
+  }
+  assert.match(kitchen, /BOLOGNESE/);
+  assert.doesNotMatch(fallback, /BOLOGNESE/);
+  assert.equal(data.items[0].item_category, "GJ FRIED CHICKEN");
+  assert.equal(errors.length, 0);
 });
 
 test("platter and cross-category chicken pairs retain both flavors on kitchen and payment prints", async () => {
