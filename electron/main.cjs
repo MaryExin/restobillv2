@@ -262,6 +262,32 @@ function readPrinterCategories() {
   });
 }
 
+// New-transaction kitchen printers. The current format is
+// newTransaction.printers: [{ type: "bluetooth"|"lan"|"usb", connection,
+// categories }] (up to 3 of each type). Older files only have one printer per
+// type in newTransaction.bluetooth / .lan / .usb; read those when no list exists.
+// Entries for the same connection are merged so one printer prints once.
+function getNewTransactionPrinters(catConfig) {
+  const nt = catConfig?.newTransaction || {};
+  const source = Array.isArray(nt.printers)
+    ? nt.printers
+    : ["bluetooth", "lan", "usb"].map((type) => ({ type, ...(nt[type] || {}) }));
+  const byConnection = new Map();
+  for (const entry of source) {
+    const connection = String(entry?.connection || "").trim();
+    const categories = (Array.isArray(entry?.categories) ? entry.categories : [])
+      .map((c) => String(c).toUpperCase().trim())
+      .filter(Boolean);
+    if (!connection || !categories.length) continue;
+    const key = connection.toUpperCase();
+    if (!byConnection.has(key)) {
+      byConnection.set(key, { type: String(entry?.type || ""), connection, categories: new Set() });
+    }
+    categories.forEach((c) => byConnection.get(key).categories.add(c));
+  }
+  return [...byConnection.values()];
+}
+
 function getBusinessInfoFilePath() {
   return app.isPackaged
     ? getWritableConfigPath("businessInfo.json")
@@ -2855,28 +2881,10 @@ app.whenReady().then(() => {
         data || {};
       const safeItems = Array.isArray(items) ? items : [];
 
-      const catConfig = readPrinterCategories();
-      const btSlot  = catConfig?.newTransaction?.bluetooth || {};
-      const lanSlot = catConfig?.newTransaction?.lan       || {};
-      const usbSlot = catConfig?.newTransaction?.usb       || {};
-
-      const normCats = (slot) =>
-        new Set(
-          (Array.isArray(slot.categories) ? slot.categories : []).map((c) =>
-            String(c).toUpperCase().trim(),
-          ),
-        );
-
-      const btCats  = normCats(btSlot);
-      const lanCats = normCats(lanSlot);
-      const usbCats = normCats(usbSlot);
-
-      const hasBT  = btCats.size  > 0 && Boolean(btSlot.connection);
-      const hasLAN = lanCats.size > 0 && Boolean(lanSlot.connection);
-      const hasUSB = usbCats.size > 0 && Boolean(usbSlot.connection);
+      const printers = getNewTransactionPrinters(readPrinterCategories());
 
       // No category routing configured — single-printer fallback
-      if (!hasBT && !hasLAN && !hasUSB) {
+      if (printers.length === 0) {
         const payload = await buildEscposOrderReceiptBuffer({
           table,
           items,
@@ -2901,12 +2909,14 @@ app.whenReady().then(() => {
           0,
         );
 
+      // Printer indexes for an item; a category can be on several printers.
+      // "other" = categories with no printer, sent to the default printer.
       const routesFor = (item) => {
         const cat = getItemCat(item);
         const routes = [];
-        if (hasBT && btCats.has(cat)) routes.push("bt");
-        if (hasLAN && lanCats.has(cat)) routes.push("lan");
-        if (hasUSB && usbCats.has(cat)) routes.push("usb");
+        printers.forEach((printer, index) => {
+          if (printer.categories.has(cat)) routes.push(index);
+        });
         return routes.length ? routes : ["other"];
       };
 
@@ -2916,29 +2926,26 @@ app.whenReady().then(() => {
       // both, so it prints as a single "2 FLVRS" line instead of a lone half.
       // Pairing uses the same quantity/price readers as the slip builder.
       const { getOrderPrintRows } = await loadOrderPrintRows();
-      const routed = { bt: [], lan: [], usb: [], other: [] };
+      const routed = new Map([...printers.keys(), "other"].map((route) => [route, []]));
       getOrderPrintRows(safeItems, {
         quantity: (item) => Number(item?.quantity || 0),
         unitPrice: (item) => Number(item?.price || 0),
         lineAmount: (item) => Number(item?.quantity || 0) * Number(item?.price || 0),
       }).forEach((row) => {
         new Set(row.sources.flatMap(routesFor))
-          .forEach((route) => routed[route].push(...row.sources));
+          .forEach((route) => routed.get(route).push(...row.sources));
       });
-
-      const btItems = routed.bt;
-      const lanItems = routed.lan;
-      const usbItems = routed.usb;
-      const otherItems = routed.other;
 
       const results = [];
 
-      if (btItems.length > 0) {
-        const label = [...new Set(btItems.map(getItemCat))].join(" / ");
+      for (const [index, printer] of printers.entries()) {
+        const printerItems = routed.get(index);
+        if (printerItems.length === 0) continue;
+        const label = [...new Set(printerItems.map(getItemCat))].join(" / ");
         const buf = await buildEscposOrderReceiptBuffer({
           table,
-          items: btItems,
-          total: itemTotal(btItems),
+          items: printerItems,
+          total: itemTotal(printerItems),
           instructions,
           printMode,
           transactionId,
@@ -2946,47 +2953,12 @@ app.whenReady().then(() => {
         });
         results.push(
           await writeEscposBuffer(buf, {
-            config: parsePrinterConnection(btSlot.connection),
+            config: parsePrinterConnection(printer.connection),
           }),
         );
       }
 
-      if (lanItems.length > 0) {
-        const label = [...new Set(lanItems.map(getItemCat))].join(" / ");
-        const buf = await buildEscposOrderReceiptBuffer({
-          table,
-          items: lanItems,
-          total: itemTotal(lanItems),
-          instructions,
-          printMode,
-          transactionId,
-          categoryLabel: label,
-        });
-        results.push(
-          await writeEscposBuffer(buf, {
-            config: parsePrinterConnection(lanSlot.connection),
-          }),
-        );
-      }
-
-      if (usbItems.length > 0) {
-        const label = [...new Set(usbItems.map(getItemCat))].join(" / ");
-        const buf = await buildEscposOrderReceiptBuffer({
-          table,
-          items: usbItems,
-          total: itemTotal(usbItems),
-          instructions,
-          printMode,
-          transactionId,
-          categoryLabel: label,
-        });
-        results.push(
-          await writeEscposBuffer(buf, {
-            config: parsePrinterConnection(usbSlot.connection),
-          }),
-        );
-      }
-
+      const otherItems = routed.get("other");
       if (otherItems.length > 0) {
         const buf = await buildEscposOrderReceiptBuffer({
           table,

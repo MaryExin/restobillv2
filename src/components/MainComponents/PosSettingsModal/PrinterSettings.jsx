@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FiPrinter, FiCheckCircle, FiLoader, FiSearch, FiX } from 'react-icons/fi';
 import useApiHost from '../../../hooks/useApiHost';
 import ModalSuccessNavToSelf from "../../Modals/ModalSuccessNavToSelf";
@@ -18,6 +18,16 @@ const defaultOtherPorts = () =>
 
 const BT_PORTS = Array.from({ length: 10 }, (_, i) => `COM${i + 1}`);
 
+// New-transaction kitchen printers: up to 3 of each type, each with its own
+// categories. Saved as newTransaction.printers in printer_categories.json.
+const MAX_PRINTERS_PER_TYPE = 3;
+const ROUTE_TYPES = [
+  { type: "bluetooth", label: "Bluetooth Printer",   short: "BT",  icon: "📱", prefix: "bt:",      scanType: "Bluetooth" },
+  { type: "lan",       label: "LAN / WiFi Printer",  short: "LAN", icon: "🌐", prefix: "",         scanType: "LAN" },
+  { type: "usb",       label: "USB ESC/POS Printer", short: "USB", icon: "🖨️", prefix: "windows:", scanType: "USB" },
+];
+const upperCategory = (value) => String(value || "").toUpperCase().trim();
+
 const PrinterSettings = ({ isDark, accent = "#3b82f6" }) => {
   const apiHost = useApiHost();
 
@@ -27,11 +37,15 @@ const PrinterSettings = ({ isDark, accent = "#3b82f6" }) => {
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
 
   // New-transaction category routing state
-  const [btName, setBtName] = useState("");
-  const [lanName, setLanName] = useState("");
-  const [usbNewTxName, setUsbNewTxName] = useState("");
-  // { "BEVERAGES": "bt" | "lan" | "usb" | "" }
-  const [categoryRoutes, setCategoryRoutes] = useState({});
+  // [{ key, type, name, categories: ["PASTA", ...] }] — a category can be on
+  // several printers; name is the COM port / IP / Windows printer name.
+  const routePrinterKey = useRef(0);
+  const newRoutePrinter = (type, name = "", categories = []) => ({
+    key: `${type}-${routePrinterKey.current++}`, type, name, categories,
+  });
+  const [routePrinters, setRoutePrinters] = useState(() =>
+    ROUTE_TYPES.map((t) => newRoutePrinter(t.type)),
+  );
   const [categoryOptions, setCategoryOptions] = useState([]);
 
   // System printer list (for USB dropdown)
@@ -106,25 +120,30 @@ const PrinterSettings = ({ isDark, accent = "#3b82f6" }) => {
 
       if (window.electronAPI?.readPrinterCategories) {
         const catConfig = await window.electronAPI.readPrinterCategories();
-        const bt  = catConfig?.newTransaction?.bluetooth || {};
-        const lan = catConfig?.newTransaction?.lan       || {};
-        const usb = catConfig?.newTransaction?.usb       || {};
-
-        setBtName(bt.connection ? bt.connection.replace("bt:", "") : "");
-        setLanName(lan.connection || "");
-        setUsbNewTxName(usb.connection ? usb.connection.replace("windows:", "") : "");
-
-        const routes = {};
-        (Array.isArray(bt.categories)  ? bt.categories  : []).forEach(
-          (c) => { routes[String(c).toUpperCase().trim()] = "bt"; },
-        );
-        (Array.isArray(lan.categories) ? lan.categories : []).forEach(
-          (c) => { routes[String(c).toUpperCase().trim()] = "lan"; },
-        );
-        (Array.isArray(usb.categories) ? usb.categories : []).forEach(
-          (c) => { routes[String(c).toUpperCase().trim()] = "usb"; },
-        );
-        setCategoryRoutes(routes);
+        const nt = catConfig?.newTransaction || {};
+        // Older files have one printer per type in nt.bluetooth / .lan / .usb.
+        const saved = Array.isArray(nt.printers)
+          ? nt.printers
+          : ROUTE_TYPES.map((t) => ({ type: t.type, ...(nt[t.type] || {}) }));
+        const loaded = [];
+        ROUTE_TYPES.forEach((t) => {
+          const ofType = saved
+            .filter((entry) => entry?.type === t.type)
+            .slice(0, MAX_PRINTERS_PER_TYPE)
+            .map((entry) => {
+              const connection = String(entry?.connection || "").trim();
+              const name = t.prefix && connection.startsWith(t.prefix)
+                ? connection.slice(t.prefix.length)
+                : connection;
+              const categories = [...new Set(
+                (Array.isArray(entry?.categories) ? entry.categories : [])
+                  .map(upperCategory).filter(Boolean),
+              )];
+              return newRoutePrinter(t.type, name, categories);
+            });
+          loaded.push(...(ofType.length ? ofType : [newRoutePrinter(t.type)]));
+        });
+        setRoutePrinters(loaded);
       }
 
       if (window.electronAPI?.getPrinters) {
@@ -150,8 +169,59 @@ const PrinterSettings = ({ isDark, accent = "#3b82f6" }) => {
           : { ...prev[id], [field]: value },
     }));
 
-  const setRoute = (category, slot) =>
-    setCategoryRoutes((prev) => ({ ...prev, [category]: slot }));
+  const updateRoutePrinter = (key, changes) =>
+    setRoutePrinters((prev) => prev.map((p) => (p.key === key ? { ...p, ...changes } : p)));
+
+  const printerHasCategory = (printer, category) =>
+    printer.categories.includes(upperCategory(category));
+
+  // Toggle one category on one printer; other printers keep theirs.
+  const setPrinterCategory = (key, category, on) =>
+    setRoutePrinters((prev) => prev.map((p) => {
+      if (p.key !== key) return p;
+      const cat = upperCategory(category);
+      const rest = p.categories.filter((c) => c !== cat);
+      return { ...p, categories: on ? [...rest, cat] : rest };
+    }));
+
+  const setPrinterAllCategories = (key, on) =>
+    setRoutePrinters((prev) => prev.map((p) => {
+      if (p.key !== key) return p;
+      const options = categoryOptions.map(upperCategory);
+      const rest = p.categories.filter((c) => !options.includes(c));
+      return { ...p, categories: on ? [...rest, ...options] : rest };
+    }));
+
+  const addRoutePrinter = (type) =>
+    setRoutePrinters((prev) => {
+      if (prev.filter((p) => p.type === type).length >= MAX_PRINTERS_PER_TYPE) return prev;
+      const lastIndex = prev.map((p) => p.type).lastIndexOf(type);
+      const next = [...prev];
+      next.splice(lastIndex + 1, 0, newRoutePrinter(type));
+      return next;
+    });
+
+  // Each type always shows at least one (possibly blank) printer.
+  const removeRoutePrinter = (key) =>
+    setRoutePrinters((prev) => {
+      const removed = prev.find((p) => p.key === key);
+      const next = prev.filter((p) => p.key !== key);
+      return removed && !next.some((p) => p.type === removed.type)
+        ? [...next, newRoutePrinter(removed.type)]
+        : next;
+    });
+
+  const routeColor = (type) =>
+    type === "lan" ? "#10b981" : type === "usb" ? "#f59e0b" : accent;
+  const routeChipOn = (type) => ({
+    backgroundColor: routeColor(type),
+    borderColor: routeColor(type),
+    color: type === "bluetooth" && isDark ? "#0f172a" : "#fff",
+  });
+  const routeChipOff = () => ({
+    borderColor: isDark ? "#334155" : "#e2e8f0",
+    color: isDark ? "#94a3b8" : "#64748b",
+  });
 
   const handleTestPrint = async (printerName, printerType) => {
     if (!printerName) {
@@ -252,32 +322,25 @@ const PrinterSettings = ({ isDark, accent = "#3b82f6" }) => {
       }
 
       if (window.electronAPI?.savePrinterCategories) {
-        const btCategories = Object.entries(categoryRoutes)
-          .filter(([, v]) => v === "bt")
-          .map(([k]) => k);
-        const lanCategories = Object.entries(categoryRoutes)
-          .filter(([, v]) => v === "lan")
-          .map(([k]) => k);
-        const usbCategories = Object.entries(categoryRoutes)
-          .filter(([, v]) => v === "usb")
-          .map(([k]) => k);
+        const printers = ROUTE_TYPES.flatMap((t) =>
+          routePrinters
+            .filter((p) => p.type === t.type)
+            .map((p) => ({ ...p, name: String(p.name || "").trim() }))
+            .filter((p) => p.name || p.categories.length)
+            .map((p) => ({
+              type: t.type,
+              connection: p.name ? `${t.prefix}${p.name}` : "",
+              categories: p.categories,
+            })),
+        );
+        // Keep the first printer of each type in the old keys so older app
+        // builds and the installers' settings tools still read the file.
+        const legacy = Object.fromEntries(ROUTE_TYPES.map((t) => {
+          const first = printers.find((p) => p.type === t.type);
+          return [t.type, { connection: first?.connection || "", categories: first?.categories || [] }];
+        }));
 
-        const payload = {
-          newTransaction: {
-            bluetooth: {
-              connection: btName ? `bt:${btName}` : "",
-              categories: btCategories,
-            },
-            lan: {
-              connection: lanName || "",
-              categories: lanCategories,
-            },
-            usb: {
-              connection: usbNewTxName ? `windows:${usbNewTxName}` : "",
-              categories: usbCategories,
-            },
-          },
-        };
+        const payload = { newTransaction: { printers, ...legacy } };
 
         const res = await window.electronAPI.savePrinterCategories(payload);
         if (!res.success) throw new Error(res.message || "Save categories failed");
@@ -312,13 +375,13 @@ const PrinterSettings = ({ isDark, accent = "#3b82f6" }) => {
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center justify-center w-5 h-5 transition-all border-2 rounded-full"
+      className="flex items-center justify-center w-5 h-5 transition-all border-2 rounded-md"
       style={{
         borderColor: checked ? color : isDark ? "#475569" : "#cbd5e1",
         backgroundColor: checked ? color : "transparent",
       }}
     >
-      {checked && <span className="block w-2 h-2 bg-white rounded-full" />}
+      {checked && <span className="text-[11px] font-black leading-none text-white">✓</span>}
     </button>
   );
 
@@ -430,295 +493,182 @@ const PrinterSettings = ({ isDark, accent = "#3b82f6" }) => {
             </div>
 
             <div className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-3">
-              {/* Bluetooth slot */}
-              <div className={`rounded-2xl border p-5 space-y-4 ${th.panelSoft}`}>
-                <div className="flex items-center gap-2">
-                  <span className="text-base">📱</span>
-                  <span className={`text-sm font-black ${th.primary}`}>Bluetooth Printer</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={btName}
-                    onChange={(e) => setBtName(e.target.value)}
-                    className={`flex-1 px-3 py-2.5 rounded-xl border text-sm font-bold outline-none ${th.input}`}
-                  >
-                    <option value="" disabled>Select COM Port</option>
-                    {BT_PORTS.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
-                  <ScanBtn
-                    scanKey="nt-bt"
-                    type="Bluetooth"
-                    onSelect={(v) => setBtName(v)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleTestPrint(btName, "Bluetooth")}
-                    className="p-2.5 text-blue-500 rounded-xl bg-blue-500/10 hover:bg-blue-500 hover:text-white transition-colors"
-                    title="Test Bluetooth Printer"
-                  >
-                    <FiPrinter size={15} />
-                  </button>
-                </div>
+              {ROUTE_TYPES.map((t) => {
+                const entries = routePrinters.filter((p) => p.type === t.type);
+                return (
+                  <div key={t.type} className={`rounded-2xl border p-5 space-y-4 ${th.panelSoft}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{t.icon}</span>
+                        <span className={`text-sm font-black ${th.primary}`}>{t.label}</span>
+                      </div>
+                      <span className={`text-[10px] font-black uppercase tracking-widest ${th.soft}`}>
+                        {entries.length}/{MAX_PRINTERS_PER_TYPE}
+                      </span>
+                    </div>
 
-                <div className="flex items-center justify-between">
-                  <p className={`text-[10px] font-black uppercase tracking-widest ${th.soft}`}>
-                    Routed categories
-                  </p>
-                  {categoryOptions.length > 0 && (() => {
-                    const allBt = categoryOptions.every((c) => categoryRoutes[c] === "bt");
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = {};
-                          categoryOptions.forEach((c) => { next[c] = allBt ? "" : "bt"; });
-                          setCategoryRoutes((prev) => ({ ...prev, ...next }));
-                        }}
-                        className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border transition-all"
-                        style={
-                          allBt
-                            ? { backgroundColor: accent, borderColor: accent, color: isDark ? "#0f172a" : "#fff" }
-                            : { borderColor: isDark ? "#334155" : "#e2e8f0", color: isDark ? "#94a3b8" : "#64748b" }
-                        }
-                      >
-                        {allBt ? "✓ All" : "Select All"}
-                      </button>
-                    );
-                  })()}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {categoryOptions.length === 0 && (
-                    <span className={`text-xs ${th.muted}`}>No categories found</span>
-                  )}
-                  {categoryOptions.map((cat) => {
-                    const checked = categoryRoutes[cat] === "bt";
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setRoute(cat, checked ? "" : "bt")}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black border transition-all"
-                        style={
-                          checked
-                            ? { backgroundColor: accent, borderColor: accent, color: isDark ? "#0f172a" : "#fff" }
-                            : { borderColor: isDark ? "#334155" : "#e2e8f0", color: isDark ? "#94a3b8" : "#64748b" }
-                        }
-                      >
-                        {checked ? "✓" : "+"} {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                    {entries.map((printer, index) => {
+                      const allChecked = categoryOptions.length > 0
+                        && categoryOptions.every((c) => printerHasCategory(printer, c));
+                      const listed = t.type === "bluetooth" ? BT_PORTS : systemPrinters;
+                      const options = printer.name && !listed.includes(printer.name)
+                        ? [printer.name, ...listed]
+                        : listed;
+                      return (
+                        <div
+                          key={printer.key}
+                          className={`space-y-3 ${index > 0 ? `pt-4 border-t ${th.border}` : ""}`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span
+                              className="text-[10px] font-black uppercase tracking-widest"
+                              style={{ color: routeColor(t.type) }}
+                            >
+                              {t.short} Printer {index + 1}
+                            </span>
+                            {entries.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeRoutePrinter(printer.key)}
+                                className={`flex items-center gap-1 text-[10px] font-black uppercase tracking-widest ${th.soft} hover:text-red-500 transition-colors`}
+                                title={`Remove ${t.short} printer ${index + 1}`}
+                              >
+                                <FiX size={12} /> Remove
+                              </button>
+                            )}
+                          </div>
 
-              {/* LAN slot */}
-              <div className={`rounded-2xl border p-5 space-y-4 ${th.panelSoft}`}>
-                <div className="flex items-center gap-2">
-                  <span className="text-base">🌐</span>
-                  <span className={`text-sm font-black ${th.primary}`}>LAN / WiFi Printer</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder="e.g. 192.168.100.83"
-                    value={lanName}
-                    onChange={(e) => setLanName(e.target.value)}
-                    className={`flex-1 px-3 py-2.5 rounded-xl border text-sm font-bold outline-none ${th.input}`}
-                  />
-                  <ScanBtn
-                    scanKey="nt-lan"
-                    type="LAN"
-                    onSelect={(v) => setLanName(v)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleTestPrint(lanName, "LAN")}
-                    className="p-2.5 text-blue-500 rounded-xl bg-blue-500/10 hover:bg-blue-500 hover:text-white transition-colors"
-                    title="Test LAN Printer"
-                  >
-                    <FiPrinter size={15} />
-                  </button>
-                </div>
+                          <div className="flex items-center gap-2">
+                            {t.type === "lan" ? (
+                              <input
+                                type="text"
+                                placeholder="e.g. 192.168.100.83"
+                                value={printer.name}
+                                onChange={(e) => updateRoutePrinter(printer.key, { name: e.target.value })}
+                                className={`flex-1 min-w-0 px-3 py-2.5 rounded-xl border text-sm font-bold outline-none ${th.input}`}
+                              />
+                            ) : (
+                              <select
+                                value={printer.name}
+                                onChange={(e) => updateRoutePrinter(printer.key, { name: e.target.value })}
+                                className={`flex-1 min-w-0 px-3 py-2.5 rounded-xl border text-sm font-bold outline-none ${th.input}`}
+                              >
+                                <option value="" disabled>
+                                  {t.type === "bluetooth" ? "Select COM Port" : "Select Printer"}
+                                </option>
+                                {options.map((name) => (
+                                  <option key={name} value={name}>{name}</option>
+                                ))}
+                              </select>
+                            )}
+                            <ScanBtn
+                              scanKey={`nt-${printer.key}`}
+                              type={t.scanType}
+                              onSelect={(v) => updateRoutePrinter(printer.key, { name: v })}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleTestPrint(printer.name, t.scanType)}
+                              className="p-2.5 text-blue-500 rounded-xl bg-blue-500/10 hover:bg-blue-500 hover:text-white transition-colors"
+                              title={`Test ${t.short} Printer ${index + 1}`}
+                            >
+                              <FiPrinter size={15} />
+                            </button>
+                          </div>
 
-                <div className="flex items-center justify-between">
-                  <p className={`text-[10px] font-black uppercase tracking-widest ${th.soft}`}>
-                    Routed categories
-                  </p>
-                  {categoryOptions.length > 0 && (() => {
-                    const allLan = categoryOptions.every((c) => categoryRoutes[c] === "lan");
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = {};
-                          categoryOptions.forEach((c) => { next[c] = allLan ? "" : "lan"; });
-                          setCategoryRoutes((prev) => ({ ...prev, ...next }));
-                        }}
-                        className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border transition-all"
-                        style={
-                          allLan
-                            ? { backgroundColor: "#10b981", borderColor: "#10b981", color: "#fff" }
-                            : { borderColor: isDark ? "#334155" : "#e2e8f0", color: isDark ? "#94a3b8" : "#64748b" }
-                        }
-                      >
-                        {allLan ? "✓ All" : "Select All"}
-                      </button>
-                    );
-                  })()}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {categoryOptions.length === 0 && (
-                    <span className={`text-xs ${th.muted}`}>No categories found</span>
-                  )}
-                  {categoryOptions.map((cat) => {
-                    const checked = categoryRoutes[cat] === "lan";
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setRoute(cat, checked ? "" : "lan")}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black border transition-all"
-                        style={
-                          checked
-                            ? { backgroundColor: "#10b981", borderColor: "#10b981", color: "#fff" }
-                            : { borderColor: isDark ? "#334155" : "#e2e8f0", color: isDark ? "#94a3b8" : "#64748b" }
-                        }
-                      >
-                        {checked ? "✓" : "+"} {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                          <div className="flex items-center justify-between">
+                            <p className={`text-[10px] font-black uppercase tracking-widest ${th.soft}`}>
+                              Routed categories
+                            </p>
+                            {categoryOptions.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setPrinterAllCategories(printer.key, !allChecked)}
+                                className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border transition-all"
+                                style={allChecked ? routeChipOn(t.type) : routeChipOff()}
+                              >
+                                {allChecked ? "✓ All" : "Select All"}
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {categoryOptions.length === 0 && (
+                              <span className={`text-xs ${th.muted}`}>No categories found</span>
+                            )}
+                            {categoryOptions.map((cat) => {
+                              const checked = printerHasCategory(printer, cat);
+                              return (
+                                <button
+                                  key={cat}
+                                  type="button"
+                                  onClick={() => setPrinterCategory(printer.key, cat, !checked)}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black border transition-all"
+                                  style={checked ? routeChipOn(t.type) : routeChipOff()}
+                                >
+                                  {checked ? "✓" : "+"} {cat}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
 
-              {/* USB slot */}
-              <div className={`rounded-2xl border p-5 space-y-4 ${th.panelSoft}`}>
-                <div className="flex items-center gap-2">
-                  <span className="text-base">🖨️</span>
-                  <span className={`text-sm font-black ${th.primary}`}>USB ESC/POS Printer</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={usbNewTxName}
-                    onChange={(e) => setUsbNewTxName(e.target.value)}
-                    className={`flex-1 px-3 py-2.5 rounded-xl border text-sm font-bold outline-none ${th.input}`}
-                  >
-                    <option value="" disabled>Select Printer</option>
-                    {systemPrinters.map((name) => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                  </select>
-                  <ScanBtn
-                    scanKey="nt-usb"
-                    type="USB"
-                    onSelect={(v) => setUsbNewTxName(v)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleTestPrint(usbNewTxName, "USB")}
-                    className="p-2.5 text-blue-500 rounded-xl bg-blue-500/10 hover:bg-blue-500 hover:text-white transition-colors"
-                    title="Test USB Printer"
-                  >
-                    <FiPrinter size={15} />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <p className={`text-[10px] font-black uppercase tracking-widest ${th.soft}`}>
-                    Routed categories
-                  </p>
-                  {categoryOptions.length > 0 && (() => {
-                    const allUsb = categoryOptions.every((c) => categoryRoutes[c] === "usb");
-                    return (
+                    {entries.length < MAX_PRINTERS_PER_TYPE && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const next = {};
-                          categoryOptions.forEach((c) => { next[c] = allUsb ? "" : "usb"; });
-                          setCategoryRoutes((prev) => ({ ...prev, ...next }));
-                        }}
-                        className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border transition-all"
-                        style={
-                          allUsb
-                            ? { backgroundColor: "#f59e0b", borderColor: "#f59e0b", color: "#fff" }
-                            : { borderColor: isDark ? "#334155" : "#e2e8f0", color: isDark ? "#94a3b8" : "#64748b" }
-                        }
+                        onClick={() => addRoutePrinter(t.type)}
+                        className="w-full py-2.5 rounded-xl border-2 border-dashed text-[11px] font-black uppercase tracking-widest transition-colors"
+                        style={{ borderColor: routeColor(t.type), color: routeColor(t.type) }}
                       >
-                        {allUsb ? "✓ All" : "Select All"}
+                        + Add {t.short} Printer
                       </button>
-                    );
-                  })()}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {categoryOptions.length === 0 && (
-                    <span className={`text-xs ${th.muted}`}>No categories found</span>
-                  )}
-                  {categoryOptions.map((cat) => {
-                    const checked = categoryRoutes[cat] === "usb";
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setRoute(cat, checked ? "" : "usb")}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black border transition-all"
-                        style={
-                          checked
-                            ? { backgroundColor: "#f59e0b", borderColor: "#f59e0b", color: "#fff" }
-                            : { borderColor: isDark ? "#334155" : "#e2e8f0", color: isDark ? "#94a3b8" : "#64748b" }
-                        }
-                      >
-                        {checked ? "✓" : "+"} {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Category routing summary table */}
+            {/* Category routing summary table: one column per printer */}
             {categoryOptions.length > 0 && (
-              <div className={`border-t ${th.border}`}>
+              <div className={`border-t overflow-x-auto ${th.border}`}>
                 <table className="w-full text-left">
                   <thead>
                     <tr className={`border-b ${th.thead}`}>
                       <th className={`px-6 py-3 text-[10px] font-black uppercase tracking-widest ${th.soft}`}>Category</th>
-                      <th className={`px-6 py-3 text-[10px] font-black uppercase tracking-widest ${th.soft}`}>Bluetooth</th>
-                      <th className={`px-6 py-3 text-[10px] font-black uppercase tracking-widest ${th.soft}`}>LAN</th>
-                      <th className={`px-6 py-3 text-[10px] font-black uppercase tracking-widest ${th.soft}`}>USB</th>
+                      {ROUTE_TYPES.flatMap((t) =>
+                        routePrinters.filter((p) => p.type === t.type).map((printer, index) => (
+                          <th
+                            key={printer.key}
+                            className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest whitespace-nowrap ${th.soft}`}
+                            title={printer.name || "Not set"}
+                          >
+                            {t.short} {index + 1}
+                            <span className={`block normal-case tracking-normal font-bold ${th.muted}`}>
+                              {printer.name || "—"}
+                            </span>
+                          </th>
+                        )),
+                      )}
                     </tr>
                   </thead>
                   <tbody className={`divide-y ${th.divider}`}>
-                    {categoryOptions.map((cat) => {
-                      const route = categoryRoutes[cat] || "";
-                      return (
-                        <tr key={cat} className={`${th.row} transition-colors`}>
-                          <td className={`px-6 py-3 text-sm font-black ${th.primary}`}>{cat}</td>
-                          <td className="px-6 py-3">
-                            <RadioBtn
-                              checked={route === "bt"}
-                              onClick={() => setRoute(cat, route === "bt" ? "" : "bt")}
-                              color={accent}
-                            />
-                          </td>
-                          <td className="px-6 py-3">
-                            <RadioBtn
-                              checked={route === "lan"}
-                              onClick={() => setRoute(cat, route === "lan" ? "" : "lan")}
-                              color="#10b981"
-                            />
-                          </td>
-                          <td className="px-6 py-3">
-                            <RadioBtn
-                              checked={route === "usb"}
-                              onClick={() => setRoute(cat, route === "usb" ? "" : "usb")}
-                              color="#f59e0b"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {categoryOptions.map((cat) => (
+                      <tr key={cat} className={`${th.row} transition-colors`}>
+                        <td className={`px-6 py-3 text-sm font-black ${th.primary}`}>{cat}</td>
+                        {ROUTE_TYPES.flatMap((t) =>
+                          routePrinters.filter((p) => p.type === t.type).map((printer) => (
+                            <td key={printer.key} className="px-4 py-3">
+                              <RadioBtn
+                                checked={printerHasCategory(printer, cat)}
+                                onClick={() => setPrinterCategory(printer.key, cat, !printerHasCategory(printer, cat))}
+                                color={routeColor(t.type)}
+                              />
+                            </td>
+                          )),
+                        )}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

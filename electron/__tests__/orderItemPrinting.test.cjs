@@ -440,3 +440,69 @@ test("TSPL rejects oversized combined captions or QR symbols before sending any 
     assert.equal(printed.length, 0, "PDF fallback can handle the whole batch without partial physical labels");
   }
 });
+
+test("a category assigned to two printers prints its items on both", async () => {
+  const items = [
+    { ...orderItem("BOLOGNESE", "BOLO"), item_category: "PASTA", quantity: 1, itemInstruction: "" },
+    { ...orderItem("DUBAI CHEWY COOKIE", "COOKIE"), item_category: "DESSERT", quantity: 1, itemInstruction: "" },
+  ];
+  const data = deepFreeze({ items });
+  const { handlers, printed, errors } = await loadPrinting({ categories: { newTransaction: {
+    bluetooth: { categories: ["PASTA"], connection: "bt:COM5" },
+    lan: { categories: ["PASTA", "DESSERT"], connection: "network:192.0.2.1:9100" },
+  } } });
+  assert.equal((await handlers.get("print-escpos")({}, data)).success, true, JSON.stringify(errors));
+  assert.equal(printed.length, 2);
+  const [bluetooth, lan] = printed.map((output) => output.text);
+  assert.match(bluetooth, /BOLOGNESE/);
+  assert.doesNotMatch(bluetooth, /DUBAI CHEWY COOKIE/);
+  assert.match(lan, /BOLOGNESE/);
+  assert.match(lan, /DUBAI CHEWY COOKIE/);
+  assert.equal(errors.length, 0);
+});
+
+test("printer list routes categories to several printers of the same type", async () => {
+  const items = [
+    { ...orderItem("BOLOGNESE", "BOLO"), item_category: "PASTA", quantity: 1, itemInstruction: "" },
+    { ...orderItem("DUBAI CHEWY COOKIE", "COOKIE"), item_category: "DESSERT", quantity: 1, itemInstruction: "" },
+    { ...orderItem("RM PORK RIBS", "RIBS"), item_category: "RICE MEAL", quantity: 1, itemInstruction: "" },
+  ];
+  const data = deepFreeze({ items });
+  const { handlers, printed, errors } = await loadPrinting({ categories: { newTransaction: {
+    printers: [
+      { type: "usb", connection: "windows:KITCHEN-1", categories: ["PASTA"] },
+      { type: "usb", connection: "windows:KITCHEN-2", categories: ["pasta", "DESSERT"] },
+      { type: "usb", connection: "windows:BAR", categories: [] },
+      { type: "lan", connection: "", categories: ["RICE MEAL"] },
+    ],
+    // Old single-printer keys are ignored once a printer list exists.
+    usb: { connection: "windows:OLD", categories: ["RICE MEAL"] },
+  } } });
+  assert.equal((await handlers.get("print-escpos")({}, data)).success, true, JSON.stringify(errors));
+  assert.equal(printed.length, 3);
+  const [kitchen1, kitchen2, fallback] = printed;
+  assert.equal(kitchen1.options.config.printerName, "KITCHEN-1");
+  assert.match(kitchen1.text, /BOLOGNESE/);
+  assert.doesNotMatch(kitchen1.text, /COOKIE|RIBS/);
+  assert.equal(kitchen2.options.config.printerName, "KITCHEN-2");
+  assert.match(kitchen2.text, /BOLOGNESE/);
+  assert.match(kitchen2.text, /DUBAI CHEWY COOKIE/);
+  assert.equal(fallback.options.configKey, "printEscpos");
+  assert.match(fallback.text, /RM PORK RIBS/);
+  assert.equal(errors.length, 0);
+});
+
+test("the same printer listed twice prints the order once", async () => {
+  const items = [
+    { ...orderItem("BOLOGNESE", "BOLO"), item_category: "PASTA", quantity: 1, itemInstruction: "" },
+    { ...orderItem("DUBAI CHEWY COOKIE", "COOKIE"), item_category: "DESSERT", quantity: 1, itemInstruction: "" },
+  ];
+  const { handlers, printed, errors } = await loadPrinting({ categories: { newTransaction: { printers: [
+    { type: "lan", connection: "192.0.2.7", categories: ["PASTA"] },
+    { type: "lan", connection: "192.0.2.7", categories: ["DESSERT", "PASTA"] },
+  ] } } });
+  assert.equal((await handlers.get("print-escpos")({}, deepFreeze({ items }))).success, true, JSON.stringify(errors));
+  assert.equal(printed.length, 1);
+  assert.equal((printed[0].text.match(/BOLOGNESE/g) || []).length, 1);
+  assert.match(printed[0].text, /DUBAI CHEWY COOKIE/);
+});
