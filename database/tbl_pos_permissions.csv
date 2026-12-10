@@ -5,6 +5,7 @@ id,permission_group,permission_key,permission_name,description,is_locked,is_deve
 4,routes,salesRecordSyncing,Sales Record Syncing,Sales record sync page.,0,0,1,40,2026-08-09 00:00:00,2026-08-09 00:00:00
 5,routes,openNewDay,Open New Day,Open day action.,0,0,1,50,2026-08-09 00:00:00,2026-08-09 00:00:00
 6,routes,newTransaction,New Transaction,Ordering transaction page.,0,0,1,60,2026-08-09 00:00:00,2026-08-09 00:00:00
+57,routes,qrOrders,QR Orders,QR Orders button and inbox (accept guest QR orders).,0,0,1,65,2026-12-10 00:00:00,2026-12-10 00:00:00
 7,routes,billing,Billing,Billing page.,0,0,1,70,2026-08-09 00:00:00,2026-08-09 00:00:00
 8,routes,payment,Payment,Payment page.,0,0,1,80,2026-08-09 00:00:00,2026-08-09 00:00:00
 9,routes,registrySales,Registry Sales,Sales registry page.,0,0,1,90,2026-08-09 00:00:00,2026-08-09 00:00:00

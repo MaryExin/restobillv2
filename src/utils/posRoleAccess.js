@@ -230,6 +230,12 @@ export const hasPosRouteAccess = (
   return hasExplicitRoute;
 };
 
+// QR Orders needs New Transaction (accepting a QR order creates one) plus its
+// own "QR Orders" permission, so a role can keep ordering with QR hidden.
+export const hasPosQrOrdersAccess = (roles, isDeveloperMode = false) =>
+  hasPosRouteAccess(roles, "/ordering", isDeveloperMode) &&
+  hasPosPermissionAccess(roles, "routes", "qrOrders", isDeveloperMode);
+
 export const hasPosSettingsAccess = (
   roles,
   settingId,
