@@ -12,6 +12,7 @@ id,permission_group,permission_key,permission_name,description,is_locked,is_deve
 11,routes,salesDashboard,Sales Dashboard,Sales dashboard page.,0,0,1,110,2026-08-09 00:00:00,2026-08-09 00:00:00
 12,reading,xReading,X Reading,X reading access.,0,0,1,210,2026-08-09 00:00:00,2026-08-09 00:00:00
 13,reading,zReading,Z Reading,Z reading access.,0,0,1,220,2026-08-09 00:00:00,2026-08-09 00:00:00
+56,reading,readingPreview,X/Z Reading Preview,Preview X/Z reading and view its transactions before printing.,0,0,1,230,2026-12-07 00:00:00,2026-12-07 00:00:00
 14,reports,dashboard,Dashboard,Sales dashboard report.,0,0,1,310,2026-08-09 00:00:00,2026-08-09 00:00:00
 15,reports,dailySales,Daily Sales,Daily sales report.,0,0,1,320,2026-08-09 00:00:00,2026-08-09 00:00:00
 16,reports,hourlySales,Hourly Sales,Hourly sales report.,0,0,1,330,2026-08-09 00:00:00,2026-08-09 00:00:00

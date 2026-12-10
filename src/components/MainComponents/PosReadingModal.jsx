@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FaCashRegister, FaPrint } from "react-icons/fa";
+import { FaCashRegister, FaEye, FaPrint } from "react-icons/fa";
 import { FiX } from "react-icons/fi";
 import useApiHost from "../../hooks/useApiHost";
 import useGetDefaultPrinter from "../../hooks/useGetDefaultPrinter";
@@ -10,6 +10,7 @@ import useBusinessInfo from "../../hooks/useBusinessInfo";
 import TutorialTip from "../common/TutorialTip";
 import useZustandLoginCred from "../../context/useZustandLoginCred";
 import {
+  hasPosReadingPreviewAccess,
   hasPosXReadingAccess,
   hasPosZReadingAccess,
 } from "../../utils/posRoleAccess";
@@ -18,8 +19,12 @@ import {
   usePosRoleAccessVersion,
 } from "../../hooks/usePosRoleAccessConfig";
 import { posAuthenticatedFetch } from "../../utils/posAuthenticatedFetch";
-import { buildXPrintHtml, buildZPrintHtml } from "../../utils/BuildXZReadingHtml";
+import {
+  buildXPrintHtml,
+  buildZPrintHtml,
+} from "../../utils/BuildXZReadingHtml";
 import { printWithPdfFallback } from "../../utils/printWithPdfFallback";
+import ReadingViewModal from "./PosReading/ReadingViewModal";
 
 const DENOMINATIONS = [
   { key: "1000", label: "₱1,000", value: 1000 },
@@ -76,6 +81,10 @@ export default function PosReadingModal({
   );
   const canUseZReading = useMemo(
     () => hasPosZReadingAccess(roles, developerMode),
+    [roles, roleAccessVersion, developerMode],
+  );
+  const canPreviewReading = useMemo(
+    () => hasPosReadingPreviewAccess(roles, developerMode),
     [roles, roleAccessVersion, developerMode],
   );
   const [printerName, setPrinterName] = useState("");
@@ -158,6 +167,8 @@ export default function PosReadingModal({
       });
   }, [open, apiHost]);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [isCheckingBlockers, setIsCheckingBlockers] = useState(false);
   const [blockerModal, setBlockerModal] = useState({
     open: false,
@@ -229,6 +240,7 @@ export default function PosReadingModal({
 
   const handleCloseAll = () => {
     if (isPrinting) return;
+    setPreview(null);
     setActiveType(null);
     resetForm();
     closeBlockerModal();
@@ -370,7 +382,7 @@ export default function PosReadingModal({
     return true;
   };
 
-  const buildReadingRequestBody = (isZReading) => {
+  const buildReadingRequestBody = (isZReading, printPreview = false) => {
     const matchedCashierOption = cashierOptions.find(
       (opt) => opt.name === cashierChoice,
     );
@@ -398,6 +410,8 @@ export default function PosReadingModal({
       ptuNumber: businessInfo.posProviderPTUNo || "",
       ptuDateIssued: businessInfo.posProviderPTUDateIssued || "",
       readingDatabaseScope: readingDatabaseScope(),
+      // Preview loads the same data read-only: no logs, Z does not close the shift.
+      printPreview,
       user_id: localStorage.getItem("user_id") || "",
       user_name: localStorage.getItem("Cashier") || "Store Crew",
       cashier_name: localStorage.getItem("username") || "Store Crew",
@@ -431,14 +445,14 @@ export default function PosReadingModal({
       0,
   });
 
-  const loadReadingPayload = async (isZReading) => {
+  const loadReadingPayload = async (isZReading, printPreview = false) => {
     const endpoint = isZReading ? zEndpoint : xEndpoint;
     const response = await posAuthenticatedFetch(`${apiHost}${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(buildReadingRequestBody(isZReading)),
+      body: JSON.stringify(buildReadingRequestBody(isZReading, printPreview)),
     });
 
     const results = await parseReadingResponse(response);
@@ -478,7 +492,7 @@ export default function PosReadingModal({
     }
   };
 
-  const handlePrint = async () => {
+  const hasReadingAccess = () => {
     if (
       (activeType === "x" && !canUseXReading) ||
       (activeType === "z" && !canUseZReading)
@@ -487,8 +501,72 @@ export default function PosReadingModal({
         "Access Denied",
         "Your role does not have permission for this POS reading.",
       );
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handlePreview = async () => {
+    if (!canPreviewReading || !hasReadingAccess()) return;
+    if (!ensureReadingReady()) return;
+
+    try {
+      setIsPreviewing(true);
+
+      const isZReading = activeType === "z";
+      const payload = await loadReadingPayload(isZReading, true);
+
+      setPreview({ isZReading, data: payload });
+    } catch (error) {
+      console.error(error);
+      openBlockerModal(
+        "Preview Error",
+        error.message || "Something went wrong while loading the preview.",
+      );
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
+  const loadReadingTransactions = async (drill) => {
+    const isZReading = activeType === "z";
+    const requestBody = buildReadingRequestBody(isZReading);
+
+    const response = await posAuthenticatedFetch(
+      `${apiHost}/api/get_pos_reading_transactions.php`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          readingType: requestBody.readingType,
+          metric: drill.metric,
+          paymentMethod: drill.paymentMethod || "",
+          selectedCashier: requestBody.selectedCashier,
+          selectedCashierUsername: requestBody.selectedCashierUsername,
+          categoryCode: requestBody.categoryCode,
+          unitCode: requestBody.unitCode,
+          terminalNumber: requestBody.terminalNumber,
+          readingDatabaseScope: requestBody.readingDatabaseScope,
+        }),
+      },
+    );
+
+    const result = await parseReadingResponse(response);
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || "Failed to load transactions.");
+    }
+
+    return {
+      rows: Array.isArray(result.data?.rows) ? result.data.rows : [],
+      total: Number(result.data?.total || 0),
+    };
+  };
+
+  const handlePrint = async () => {
+    if (!hasReadingAccess()) return;
     if (!ensureReadingReady()) return;
 
     try {
@@ -512,6 +590,8 @@ export default function PosReadingModal({
       if (result?.canceled) {
         return;
       }
+
+      setPreview(null);
 
       if (!result?.success) {
         throw new Error(result?.message || "Failed to print X/Z reading.");
@@ -798,10 +878,25 @@ export default function PosReadingModal({
                       Back
                     </button>
 
+                    {canPreviewReading && (
+                      <ButtonComponent
+                        onClick={handlePreview}
+                        isLoading={isPreviewing}
+                        disabled={isPrinting || isPreviewing}
+                        loadingText="Loading Preview..."
+                        variant="secondary"
+                        icon={<FaEye className="shrink-0" />}
+                        fullWidth={false}
+                        className="px-8 !py-4 text-base rounded-[20px] !mb-0"
+                      >
+                        Preview
+                      </ButtonComponent>
+                    )}
+
                     <ButtonComponent
                       onClick={handlePrint}
                       isLoading={isPrinting}
-                      disabled={isPrinting}
+                      disabled={isPrinting || isPreviewing}
                       loadingText={
                         activeType === "z"
                           ? "Printing Z-Reading..."
@@ -819,6 +914,20 @@ export default function PosReadingModal({
               </div>
             )}
           </>
+
+          {preview && (
+            <ReadingViewModal
+              isZReading={preview.isZReading}
+              data={preview.data}
+              isPrinting={isPrinting}
+              onClose={() => {
+                if (isPrinting) return;
+                setPreview(null);
+              }}
+              onPrint={handlePrint}
+              loadTransactions={loadReadingTransactions}
+            />
+          )}
 
           <>
             {blockerModal.open && (

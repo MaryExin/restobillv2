@@ -232,8 +232,18 @@ try {
     $sales = $stmtSalesForDay->fetch() ?: [];
 
     $stmtVoid = $pdo->prepare("
-        SELECT SUM(TotalAmountDue) AS Voided_Sales
-        FROM tbl_pos_transactions
+        -- Voids made before billing have zero header totals; use their items.
+        SELECT SUM(CASE
+            WHEN COALESCE(v.TotalSales, 0) = 0 AND COALESCE(v.TotalAmountDue, 0) = 0 THEN (
+                SELECT COALESCE(SUM(d.sales_quantity * d.selling_price), 0)
+                FROM tbl_pos_transactions_detailed d
+                WHERE d.transaction_id = v.transaction_id
+                  AND d.Category_Code = v.Category_Code
+                  AND d.Unit_Code = v.Unit_Code
+            )
+            ELSE v.TotalAmountDue
+        END) AS Voided_Sales
+        FROM tbl_pos_transactions v
         WHERE Category_Code = ?
           AND Unit_Code = ?
           AND terminal_number = ?
@@ -446,12 +456,15 @@ try {
     $salesForTheDay = (float)($sales["Sales_For_The_Day"] ?: 0);
     $previousAccumulatedSales = $presentAccumulatedSales - $salesForTheDay;
 
-    $grossAmount = (float)($sales["Gross_Amount"] ?: 0);
     $lessDiscount = (float)($sales["Discount"] ?: 0);
     $lessVatExemption = (float)($sales["VATExemptSales_VAT"] ?: 0);
     $lessReturn = $refundedSales;
     $lessVoid = $voidedSales;
     $lessVatAdjustment = 0.00;
+    // Gross includes the voided and refunded amounts that are deducted below,
+    // so Net Amount = sales actually kept (matches Payments Received).
+    // Before, Gross was active sales only and voids/returns were taken off twice.
+    $grossAmount = (float)($sales["Gross_Amount"] ?: 0) + $lessReturn + $lessVoid;
 
     $netAmount = $grossAmount
         - $lessDiscount

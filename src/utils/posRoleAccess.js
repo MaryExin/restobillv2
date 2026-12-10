@@ -298,6 +298,10 @@ export const hasPosXReadingAccess = (roles, isDeveloperMode = false) =>
 export const hasPosZReadingAccess = (roles, isDeveloperMode = false) =>
   hasPosPermissionAccess(roles, "reading", "zReading", isDeveloperMode);
 
+// Preview button (and its transaction drill-down) in X/Z Reading.
+export const hasPosReadingPreviewAccess = (roles, isDeveloperMode = false) =>
+  hasPosPermissionAccess(roles, "reading", "readingPreview", isDeveloperMode);
+
 export const hasPosAnyReadingAccess = (roles, isDeveloperMode = false) =>
   hasPosXReadingAccess(roles, isDeveloperMode) ||
   hasPosZReadingAccess(roles, isDeveloperMode);

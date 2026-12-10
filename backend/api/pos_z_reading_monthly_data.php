@@ -364,7 +364,18 @@ function posZReadingMonthlyFetchTotals(
             COALESCE(SUM(CASE WHEN Status = 'Active' THEN TotalSales ELSE 0 END), 0) AS Gross_Amount,
             COALESCE(SUM(CASE WHEN Status = 'Active' THEN Discount ELSE 0 END), 0) AS Discount,
             COALESCE(SUM(CASE WHEN Status = 'Active' THEN OtherCharges ELSE 0 END), 0) AS OtherCharges,
-            COALESCE(SUM(CASE WHEN Status = 'Voided' THEN TotalAmountDue ELSE 0 END), 0) AS Voided_Sales,
+            COALESCE(SUM(CASE
+                WHEN Status <> 'Voided' THEN 0
+                -- Voids made before billing have zero header totals; use their items.
+                WHEN COALESCE(t.TotalSales, 0) = 0 AND COALESCE(t.TotalAmountDue, 0) = 0 THEN (
+                    SELECT COALESCE(SUM(d.sales_quantity * d.selling_price), 0)
+                    FROM tbl_pos_transactions_detailed d
+                    WHERE d.transaction_id = t.transaction_id
+                      AND d.Category_Code = t.Category_Code
+                      AND d.Unit_Code = t.Unit_Code
+                )
+                ELSE TotalAmountDue
+            END), 0) AS Voided_Sales,
             COALESCE(SUM(CASE WHEN Status = 'Refunded' THEN TotalAmountDue ELSE 0 END), 0) AS Refunded_Sales
         FROM tbl_pos_transactions t
         {$transactionMembership["join"]}

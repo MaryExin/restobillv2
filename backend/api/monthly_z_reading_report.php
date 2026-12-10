@@ -1537,6 +1537,9 @@ function monthlyZComputePayload(
     $previousAccumulatedSales = $presentAccumulatedSales - $salesForPeriod;
     $lessVatExemption = $sales["vatExemptVat"];
     $lessVatAdjustment = 0.0;
+    // Gross includes the voided and refunded amounts deducted below, so Net
+    // Amount = sales actually kept (voids/returns were taken off twice before).
+    $sales["grossAmount"] += $sales["refundedSales"] + $sales["voidedSales"];
     $netAmount = $sales["grossAmount"]
         - $sales["discount"]
         - $lessVatExemption

@@ -79,6 +79,8 @@ function permissionDefinitions(): array
 
         ["group" => "reading", "key" => "xReading", "name" => "X Reading", "description" => "X reading access.", "locked" => false, "developer_only" => false, "sort" => 210],
         ["group" => "reading", "key" => "zReading", "name" => "Z Reading", "description" => "Z reading access.", "locked" => false, "developer_only" => false, "sort" => 220],
+        // Off for every role until enabled in User Roles; Developer sessions always pass.
+        ["group" => "reading", "key" => "readingPreview", "name" => "X/Z Reading Preview", "description" => "Preview X/Z reading and view its transactions before printing.", "locked" => false, "developer_only" => false, "default_off" => true, "sort" => 230],
 
         ["group" => "reports", "key" => "dashboard", "name" => "Dashboard", "description" => "Sales dashboard report.", "locked" => false, "developer_only" => false, "sort" => 310],
         ["group" => "reports", "key" => "dailySales", "name" => "Daily Sales", "description" => "Daily sales report.", "locked" => false, "developer_only" => false, "sort" => 320],
@@ -138,7 +140,7 @@ function permissionsTemplate(bool $enabled = false): array
         }
         $permissions[$group][$key] = $permission["developer_only"]
             ? false
-            : ((bool)$permission["locked"] || $enabled);
+            : ((bool)$permission["locked"] || ($enabled && empty($permission["default_off"])));
     }
     return $permissions;
 }

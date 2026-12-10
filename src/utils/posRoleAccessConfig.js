@@ -60,6 +60,8 @@ export const POS_PERMISSION_GROUPS = [
     features: [
       { key: "xReading", label: "X Reading" },
       { key: "zReading", label: "Z Reading" },
+      // Off for every role until enabled in User Roles; Developer always has it.
+      { key: "readingPreview", label: "X/Z Reading Preview", defaultOff: true },
     ],
   },
   {
@@ -195,7 +197,7 @@ export const POS_REPORT_PERMISSION_BY_LABEL = {
 const allPermissions = () =>
   POS_PERMISSION_GROUPS.reduce((groups, group) => {
     groups[group.id] = group.features.reduce((features, feature) => {
-      features[feature.key] = !feature.developerOnly;
+      features[feature.key] = !feature.developerOnly && !feature.defaultOff;
       return features;
     }, {});
     return groups;

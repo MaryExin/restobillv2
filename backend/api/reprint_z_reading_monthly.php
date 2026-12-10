@@ -383,12 +383,15 @@ try {
     $salesForTheRange = (float)($sales["Sales_For_The_Range"] ?: 0);
     $previousAccumulatedSales = $presentAccumulatedSales - $salesForTheRange;
 
-    $grossAmount = (float)($sales["Gross_Amount"] ?: 0);
     $lessDiscount = (float)($sales["Discount"] ?: 0);
     $lessVatExemption = (float)($sales["VATExemptSales_VAT"] ?: 0);
     $lessReturn = $refundedSales;
     $lessVoid = $voidedSales;
     $lessVatAdjustment = 0.00;
+    // Gross includes the voided and refunded amounts that are deducted below,
+    // so Net Amount = sales actually kept (matches Payments Received).
+    // Before, Gross was active sales only and voids/returns were taken off twice.
+    $grossAmount = (float)($sales["Gross_Amount"] ?: 0) + $lessReturn + $lessVoid;
 
     $netAmount = $grossAmount
         - $lessDiscount

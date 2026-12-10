@@ -145,6 +145,15 @@ try {
         );
     }
 
+    // Print preview: any user allowed to run this reading may load the data
+    // read-only to preview it before printing. Nothing is written or closed.
+    $printPreview = false;
+    if (array_key_exists("printPreview", $input)) {
+        $printPreview = filter_var($input["printPreview"], FILTER_VALIDATE_BOOLEAN);
+    } elseif (array_key_exists("print_preview", $input)) {
+        $printPreview = filter_var($input["print_preview"], FILTER_VALIDATE_BOOLEAN);
+    }
+
     $readingShiftTable = qualifiedTableName($readingDbName, "tbl_pos_shifting_records");
     $posShiftTable = qualifiedTableName($posDbName, "tbl_pos_shifting_records");
     $reportShiftTable = qualifiedTableName($reportDbName, "tbl_pos_shifting_records");
@@ -194,10 +203,24 @@ try {
         );
     }
 
+    // Preview (read-only) also needs the X/Z Reading Preview permission.
+    if ($printPreview && !$isDeveloper) {
+        posRoleAuthRequirePermission(
+            $pdo,
+            trim((string)($readingAccess["token"]["sub"] ?? "")),
+            "reading",
+            "readingPreview"
+        );
+    }
+
     // Report data is an audit preview only. It may never close or mirror a
     // shift because its intentionally incomplete transaction set is not a
     // compliant source for operational shift closure.
-    $closeShift = $readingDatabaseScope === "cnc" && !$developerPreview;
+    $closeShift = $readingDatabaseScope === "cnc" && !$developerPreview && !$printPreview;
+
+    if ($printPreview) {
+        $readOnly = true;
+    }
 
     if ($readOnly) {
         posDeveloperMakePdoReadOnly($pdo);
@@ -651,8 +674,17 @@ try {
               AND Status = 'Active'
         ) AS t4,
         (
-            SELECT SUM(TotalAmountDue) AS Voided_Sales
-            FROM tbl_pos_transactions
+            SELECT SUM(CASE
+                WHEN COALESCE(v.TotalSales, 0) = 0 AND COALESCE(v.TotalAmountDue, 0) = 0 THEN (
+                    SELECT COALESCE(SUM(d.sales_quantity * d.selling_price), 0)
+                    FROM tbl_pos_transactions_detailed d
+                    WHERE d.transaction_id = v.transaction_id
+                      AND d.Category_Code = v.Category_Code
+                      AND d.Unit_Code = v.Unit_Code
+                )
+                ELSE v.TotalAmountDue
+            END) AS Voided_Sales
+            FROM tbl_pos_transactions v
             WHERE Category_Code = ?
               AND Unit_Code = ?
               AND terminal_number = ?
@@ -824,12 +856,15 @@ try {
     $displayEndRefundNo = $closeShift ? (float)$row["End_RefundNo"] : $endRefundNo;
     $displayZCounterNo = $closeShift ? (float)$row["Z_Counter_No"] : $zCounterNo;
 
-    $grossAmount = (float)$row["Gross_Amount"];
     $lessDiscount = (float)$row["Discount"];
     $lessVatExemption = (float)$row["VATExemptSales_VAT"];
     $lessReturn = (float)$row["Refunded_Sales"];
     $lessVoid = (float)$row["Voided_Sales"];
     $lessVatAdjustment = 0.00;
+    // Gross includes the voided and refunded amounts that are deducted below,
+    // so Net Amount = sales actually kept (matches Payments Received).
+    // Before, Gross was active sales only and voids/returns were taken off twice.
+    $grossAmount = (float)$row["Gross_Amount"] + $lessReturn + $lessVoid;
 
     $netAmount = $grossAmount
         - $lessDiscount
@@ -1003,7 +1038,9 @@ try {
         "success" => true,
         "message" => $closeShift
             ? "Current shift has been closed and Z-Reading data loaded successfully."
-            : "Developer Z-Reading data loaded successfully. Shift was not closed.",
+            : ($printPreview
+                ? "Z-Reading print preview loaded successfully. Shift was not closed."
+                : "Developer Z-Reading data loaded successfully. Shift was not closed."),
         "data" => [
             "shiftId" => $shiftId,
             "readingDatabaseScope" => $readingDatabaseScope,
@@ -1011,6 +1048,7 @@ try {
             "closeShift" => $closeShift,
             "developerPreview" => $developerPreview,
             "readOnly" => $readOnly,
+            "printPreview" => $printPreview,
             "selectedCashier" => $selectedCashier,
             "reportDate" => $parReportDate,
             "reportTime" => $parReportTime,
@@ -1045,6 +1083,7 @@ try {
             "lessVoid" => $lessVoid,
             "lessVatAdjustment" => $lessVatAdjustment,
             "netAmount" => $netAmount,
+            "cashPayments" => $cashAmount,
 
             "scDisc" => (float)$row["Discount_SRC"],
             "pwdDisc" => (float)$row["Discount_PWD"],

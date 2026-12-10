@@ -73,6 +73,15 @@ try {
         );
     }
 
+    // Print preview: any user allowed to run this reading may load the data
+    // read-only to preview it before printing. Nothing is written or closed.
+    $printPreview = false;
+    if (array_key_exists("printPreview", $input)) {
+        $printPreview = filter_var($input["printPreview"], FILTER_VALIDATE_BOOLEAN);
+    } elseif (array_key_exists("print_preview", $input)) {
+        $printPreview = filter_var($input["print_preview"], FILTER_VALIDATE_BOOLEAN);
+    }
+
     $pdo = new PDO(
         "mysql:host={$config['host']};dbname={$readingDbName};charset={$charset}" . ";port=" . (int)($config['port'] ?? 3306),
         $config["user"],
@@ -111,6 +120,20 @@ try {
             "reading",
             "xReading"
         );
+    }
+
+    // Preview (read-only) also needs the X/Z Reading Preview permission.
+    if ($printPreview && !$isDeveloper) {
+        posRoleAuthRequirePermission(
+            $pdo,
+            trim((string)($readingAccess["token"]["sub"] ?? "")),
+            "reading",
+            "readingPreview"
+        );
+    }
+
+    if ($printPreview) {
+        $readOnly = true;
     }
 
     if ($readOnly) {
@@ -466,8 +489,20 @@ try {
     $active = $stmtActive->fetch();
 
     $sqlVoided = "
-        SELECT COALESCE(SUM(TotalSales), 0) AS Voided_Sales
-        FROM tbl_pos_transactions
+        -- Orders voided before billing still have zero header totals
+        -- (save_order.php fills them at billing), so value those voids
+        -- from their item lines instead of counting them as 0.
+        SELECT COALESCE(SUM(CASE
+                WHEN COALESCE(v.TotalSales, 0) = 0 AND COALESCE(v.TotalAmountDue, 0) = 0 THEN (
+                    SELECT COALESCE(SUM(d.sales_quantity * d.selling_price), 0)
+                    FROM tbl_pos_transactions_detailed d
+                    WHERE d.transaction_id = v.transaction_id
+                      AND d.Category_Code = v.Category_Code
+                      AND d.Unit_Code = v.Unit_Code
+                )
+                ELSE v.TotalSales
+            END), 0) AS Voided_Sales
+        FROM tbl_pos_transactions v
         WHERE Category_Code = ?
           AND Unit_Code = ?
           AND terminal_number = ?
@@ -905,9 +940,11 @@ try {
 
     echo json_encode([
         "success" => true,
-        "message" => $developerPreview
-            ? "Developer X-Reading preview loaded successfully. No logs were written."
-            : "X-Reading data loaded successfully.",
+        "message" => $printPreview
+            ? "X-Reading print preview loaded successfully. No logs were written."
+            : ($developerPreview
+                ? "Developer X-Reading preview loaded successfully. No logs were written."
+                : "X-Reading data loaded successfully."),
         "data" => [
             "reportDate" => $parReportDate,
             "reportTime" => $parReportTime,
@@ -915,6 +952,7 @@ try {
             "readingDatabase" => $readingDbName,
             "developerPreview" => $developerPreview,
             "readOnly" => $readOnly,
+            "printPreview" => $printPreview,
             "startDateTime" => $parStartDateTime,
             "endDateTime" => $parEndDateTime,
             "cashier" => $selectedCashier,
