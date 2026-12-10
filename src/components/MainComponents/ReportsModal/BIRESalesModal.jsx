@@ -3,7 +3,7 @@ import { FaSyncAlt, FaTimes, FaSearch, FaFileExcel, FaFilePdf, FaDownload } from
 import { useTheme } from "../../../context/ThemeContext";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import autoTable from "jspdf-autotable";
 import useReportDateAccess from "../../../hooks/useReportDateAccess";
 import { getCurrentUserRole } from "../../../utils/getCurrentUserRole";
 import { posAuthenticatedFetch } from "../../../utils/posAuthenticatedFetch";
@@ -99,31 +99,135 @@ const BirESalesModal = ({ isOpen, onClose }) => {
     XLSX.writeFile(wb, `ESales_Report_${activeTab}_${dateFrom}.xlsx`);
   };
 
-  const exportToPDF = () => {
-    const doc = new jsPDF("l", "pt", "a4");
-    doc.setFont("helvetica", "normal");
-    doc.text(`BIR Sales Summary Report (${activeTab})`, 40, 30);
-    doc.setFontSize(10);
-    doc.text(`Coverage: ${dateFrom} to ${dateTo}`, 40, 50);
-
-    const headers = activeTab === "E1" 
-      ? [["Date", "Beg OR", "End OR", "Gross Sales", "VAT Amount", "Net Sales", "Z-Count"]]
-      : [["Date", "Name", "Trans No", "OR No", "Sales Inc", "Discount", "Net Sales"]];
-
-    const body = data.map(row => activeTab === "E1" 
-      ? [row.transaction_date, row.Beg_OR, row.End_OR, row.Gross_Sales, row.VAT_Amount, row.Net_Sales, row.Z_Counter]
-      : [row.transaction_date, row.customer_name, row.trans_no, row.or_no, row.sales_inc_vat, row.discount_20, row.net_sales]
-    );
-
-    doc.autoTable({
-      startY: 70,
-      head: headers,
-      body: body,
-      theme: 'grid',
-      styles: { font: "helvetica", fontSize: 8, fontStyle: 'normal' },
-      headStyles: { fillColor: darkMode ? [30, 41, 59] : [241, 245, 249], textColor: darkMode ? [255, 255, 255] : [51, 65, 85], fontStyle: 'normal' }
+  const fetchTabRows = async (tabId) => {
+    const response = await posAuthenticatedFetch(`http://localhost/api/bir_esales.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tab: tabId, dateFrom, dateTo, role: getCurrentUserRole() }),
     });
-    doc.save(`ESales_Report_${activeTab}.pdf`);
+    const result = await response.json();
+    return Array.isArray(result[tabId]) ? result[tabId] : [];
+  };
+
+  const pdfColumnsFor = (tabId) => {
+    const money = (value) =>
+      Number(value || 0).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    if (tabId === "E1") {
+      return {
+        moneyFrom: 3,
+        moneyTo: 20,
+        columns: [
+          ["Date", (r) => r.transaction_date],
+          ["Beg. O.R.", (r) => r.Beg_OR],
+          ["End. O.R.", (r) => r.End_OR],
+          ["Grand Accum. End", (r) => money(r.Grand_Accum_End)],
+          ["Grand Accum. Beg", (r) => money(r.Grand_Accum_Beg)],
+          ["Gross Sales", (r) => money(r.Gross_Sales)],
+          ["VATable Sales", (r) => money(r.VATable_Sales)],
+          ["VAT Amount", (r) => money(r.VAT_Amount)],
+          ["VAT-Exempt Sales", (r) => money(r.VAT_Exempt_Sales)],
+          ["VAT Exemption", (r) => money(r.VAT_Exemption)],
+          ["Zero-Rated", (r) => money(r.Zero_Rated_Sales)],
+          ["SC Disc", (r) => money(r.SC_Discount)],
+          ["PWD Disc", (r) => money(r.PWD_Disc)],
+          ["NAAC Disc", (r) => money(r.NAAC_Disc)],
+          ["Solo Parent Disc", (r) => money(r.Solo_Parent_Disc)],
+          ["Returns", (r) => money(r.Returns)],
+          ["Voids", (r) => money(r.Voids)],
+          ["Total Deductions", (r) => money(r.Total_Deductions)],
+          ["VAT Payable", (r) => money(r.VAT_Payable)],
+          ["Net Sales", (r) => money(r.Net_Sales)],
+          ["Total Income", (r) => money(r.Total_Income)],
+          ["Z-Counter", (r) => r.Z_Counter],
+        ],
+      };
+    }
+    return {
+      moneyFrom: 5,
+      moneyTo: 9,
+      columns: [
+        ["Date", (r) => r.transaction_date],
+        ["Name", (r) => r.customer_name],
+        ["ID No.", (r) => r.id_no],
+        ["Trans. No.", (r) => r.trans_no],
+        ["O.R. No.", (r) => r.or_no],
+        ["Sales (Inc)", (r) => money(r.sales_inc_vat)],
+        ["VAT", (r) => money(r.vat_amount)],
+        ["Exempt", (r) => money(r.vat_exempt_sales)],
+        ["Disc 20%", (r) => money(r.discount_20)],
+        ["Net Sales", (r) => money(r.net_sales)],
+      ],
+    };
+  };
+
+  // Draws one tab as a section starting on its own page.
+  // jspdf-autotable v5 no longer adds doc.autoTable() when bundled by Vite;
+  // call the exported autoTable(doc, ...) instead.
+  const addPdfSection = (doc, tabId, rows, isFirstSection) => {
+    if (!isFirstSection) doc.addPage("a4", "l");
+    const isE1 = tabId === "E1";
+    const tabLabel = tabs.find((tab) => tab.id === tabId)?.label || tabId;
+    const { columns, moneyFrom, moneyTo } = pdfColumnsFor(tabId);
+    const columnStyles = {};
+    for (let i = moneyFrom; i <= moneyTo; i += 1) {
+      columnStyles[i] = { halign: "right" };
+    }
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(13);
+    doc.text(`BIR Sales Summary Report - ${tabLabel}`, 40, 32);
+    doc.setFontSize(9);
+    doc.text(`Coverage: ${dateFrom} to ${dateTo}`, 40, 48);
+
+    autoTable(doc, {
+      startY: 60,
+      head: [columns.map(([label]) => label)],
+      body: rows.length
+        ? rows.map((row) => columns.map(([, value]) => value(row) ?? ""))
+        : [[{ content: "No records for this period.", colSpan: columns.length, styles: { halign: "center" } }]],
+      theme: "grid",
+      margin: { left: 20, right: 20 },
+      styles: {
+        font: "helvetica",
+        fontSize: isE1 ? 5.5 : 8,
+        cellPadding: isE1 ? 2 : 4,
+        overflow: "linebreak",
+      },
+      headStyles: {
+        fillColor: [241, 245, 249],
+        textColor: [51, 65, 85],
+        fontStyle: "bold",
+      },
+      columnStyles,
+    });
+  };
+
+  // E1 (Overall) exports E1 through E5 in one PDF; E2-E5 export only that tab.
+  const exportToPDF = async () => {
+    const doc = new jsPDF("l", "pt", "a4");
+
+    if (activeTab !== "E1") {
+      addPdfSection(doc, activeTab, data, true);
+      doc.save(`ESales_Report_${activeTab}_${dateFrom}_to_${dateTo}.pdf`);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      for (const [index, tab] of tabs.entries()) {
+        const rows = await fetchTabRows(tab.id);
+        addPdfSection(doc, tab.id, rows, index === 0);
+      }
+      doc.save(`ESales_Report_E1-E5_${dateFrom}_to_${dateTo}.pdf`);
+    } catch (err) {
+      console.error("Export PDF Error:", err);
+      alert("Failed to export PDF.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const filteredData = data.filter(item => 
@@ -218,7 +322,7 @@ const BirESalesModal = ({ isOpen, onClose }) => {
                <button onClick={exportToExcel} className="p-2.5 text-white bg-green-600/60 hover:bg-green-600 rounded-full transition-all active:scale-95 shadow-md" title="Export Current Tab to Excel">
                   <FaFileExcel size={14} />
                </button>
-               <button onClick={exportToPDF} className="p-2.5 text-white bg-red-600/60 hover:bg-red-600 rounded-full transition-all active:scale-95 shadow-md" title="Export Current Tab to PDF">
+               <button onClick={exportToPDF} disabled={loading} className="p-2.5 text-white bg-red-600/60 hover:bg-red-600 rounded-full transition-all active:scale-95 shadow-md disabled:opacity-50" title={activeTab === "E1" ? "Export E1 to E5 to PDF" : "Export Current Tab to PDF"}>
                   <FaFilePdf size={14} />
                </button>
             </div>

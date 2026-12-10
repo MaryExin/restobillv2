@@ -5,7 +5,7 @@ import {
 } from "react-icons/fa";
 import { useTheme } from "../../../context/ThemeContext";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import autoTable from "jspdf-autotable";
 import useReportDateAccess from "../../../hooks/useReportDateAccess";
 import { getCurrentUserRole } from "../../../utils/getCurrentUserRole";
 import { posAuthenticatedFetch } from "../../../utils/posAuthenticatedFetch";
@@ -95,7 +95,7 @@ const CustomersModal = ({ isOpen, onClose }) => {
       item["Total Transactions"]
     ]);
 
-    doc.autoTable({
+    autoTable(doc, {
       head: [tableColumn],
       body: tableRows,
       startY: 25,

@@ -5,7 +5,7 @@ import {
 } from "react-icons/fa";
 import { useTheme } from "../../../context/ThemeContext";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import autoTable from "jspdf-autotable";
 import useReportDateAccess from "../../../hooks/useReportDateAccess";
 import { getCurrentUserRole } from "../../../utils/getCurrentUserRole";
 import { posAuthenticatedFetch } from "../../../utils/posAuthenticatedFetch";
@@ -79,7 +79,7 @@ const LogsModal = ({ isOpen, onClose }) => {
     doc.text("System Activity Logs", 14, 15);
     const headers = Object.keys(filtered[0]);
     const rows = filtered.map(row => headers.map(h => row[h]));
-    doc.autoTable({
+    autoTable(doc, {
       head: [headers.map(h => h.replace(/_/g, ' '))],
       body: rows,
       startY: 20,
