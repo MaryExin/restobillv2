@@ -306,7 +306,7 @@ const PosReports = ({
       setIsLoadingEJournal(true);
       setEJournalData(null);
 
-      const res = await fetch(`${apiHost}/api/e_journal_report.php`, {
+      const res = await posAuthenticatedFetch(`${apiHost}/api/e_journal_report.php`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
